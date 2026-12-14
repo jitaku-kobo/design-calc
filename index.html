@@ -745,6 +745,13 @@ const STOCK = {
     list: [0.4, 0.5, 0.6, 0.7, 0.8, 1, 1.2, 1.6, 2, 2.3, 2.6, 3.2, 4.5], hot: [0.8, 1, 1.2, 1.6, 2, 2.3, 3.2],
     note: "SPCC（冷間圧延、表面がきれい・寸法精度がよい）：0.4〜3.2。SPHC（熱間圧延、黒皮）：1.6・2.3・2.6・3.2・4.5 が標準寸法。カバー・筐体などの板金に使う。",
     src: "ミスミ meviy「SPHC とは？ SPCC との違い」の標準寸法。" },
+  sus304: { name: "ステンレス板 SUS304", kind: "plate", allow: 1.0,
+    list: [0.3, 0.4, 0.5, 0.6, 0.8, 1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 16, 18, 20, 22, 25, 28, 30, 32, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 100],
+    tolMap: { 0.3: 0.05, 0.4: 0.05, 0.5: 0.05, 0.6: 0.07, 0.8: 0.09, 1: 0.10, 1.2: 0.10, 1.5: 0.10, 2: 0.17, 2.5: 0.22, 3: 0.35, 4: 0.45, 5: 0.55, 6: 0.65, 7: 0.65, 8: 0.65, 9: 0.65,
+      10: 0.70, 12: 0.70, 15: 0.70, 16: 0.80, 18: 0.80, 20: 0.80, 22: 0.80, 25: 0.90, 28: 0.90, 30: 0.90, 32: 0.90, 35: 0.90, 40: 1.0, 45: 1.0, 50: 1.0, 55: 1.0, 60: 1.0, 65: 1.2, 70: 1.2, 75: 1.2, 80: 1.2, 85: 1.2, 90: 1.2, 100: 1.3 },
+    note: "<b>仕上げで厚さの範囲が違う</b>：2B（冷間圧延、なめらか・やや光沢）は 0.3〜6、No.1（熱間圧延、銀白色でつや無し）は 3 以上の厚板。HL（ヘアライン）・BA・#400 などの研磨品は 0.5〜3 くらいが中心。" +
+      "定尺は 1000×2000、1219×2438（ほかに 1524×3048 など）。<b>t3.2 ではなく t3.0</b>（鉄と違う）。SUS430・SUS316 なども流通するが、厚さの種類は SUS304 が一番多い。",
+    src: "志摩鋼業「ステンレス板 SUS304 サイズ表」（JIS G 4305〈2B〉・G 4304〈No.1〉、板厚公差も同じ表）。公差は 3〜6 mm は No.1 の値（2B より大きい方）を使っています。" },
   a5052: { name: "アルミ板 A5052", kind: "plate", allow: 0.5,
     list: [0.5, 0.8, 1, 1.2, 1.5, 1.6, 2, 2.3, 2.5, 3, 3.2, 4, 5, 6, 7, 8, 9, 10, 12, 15, 16, 18, 20, 22, 25, 30, 32, 35, 36, 40, 45, 50, 55, 60, 65, 70, 75, 80, 90, 100, 120, 150, 200, 250, 300],
     note: "板金にも削り出しにも使う定番。1〜10 mm は 1 mm 刻みに近く、厚板は 5 mm 刻み程度で 300 mm 超まである。定尺は 1000×2000、1250×2500、1525×3050。",
@@ -777,7 +784,7 @@ const STOCK = {
       22: [32, 38, 50, 65, 75, 90, 100, 125, 150, 200], 25: [32, 38, 50, 65, 75, 90, 100, 125, 150, 200], 28: [50, 65, 75, 100], 32: [50, 65, 75, 100, 125, 150], 38: [50, 65, 75, 100] },
     note: "表記は「厚さ×幅」（例 SS 9×50）。角鋼（SS400）は 9.52・13・16・19・22・25・32・38・50・65・75・100 角。", src: "小西鋼材「SS400 黒皮鋼材サイズ表」（平鋼 JIS G 3194、角鋼 JIS G 3191）。" },
 };
-const STOCK_GRP = [["plate", "鉄の板", ["ss", "spcc"]], ["aplate", "アルミの板", ["a5052", "a2017", "a5083", "a6061", "a7075"]], ["bar", "丸棒", ["s45c", "ssbar", "albar"]], ["fb", "平鋼・角鋼", ["fb"]], ["bend", "曲げ R", []]];
+const STOCK_GRP = [["plate", "鉄の板", ["ss", "spcc"]], ["splate", "ステンレスの板", ["sus304"]], ["aplate", "アルミの板", ["a5052", "a2017", "a5083", "a6061", "a7075"]], ["bar", "丸棒", ["s45c", "ssbar", "albar"]], ["fb", "平鋼・角鋼", ["fb"]], ["bend", "曲げ R", []]];
 // 曲げで割れない最小の内 R（板厚の倍率）。r(t) は板厚 t のときの倍率（数値）または null（表に無い）
 const AL_T = [0.4, 0.8, 1.6, 3.2, 6.4];
 const alr = v => t => { const i = AL_T.findIndex(x => t <= x + 1e-9); return i < 0 ? null : v[i]; };
@@ -824,7 +831,7 @@ CALC.stock = () => {
       <label class="row"><span>板厚 <span class="u">mm</span></span><select id="k_bt"></select></label>
       <div id="k_bres"></div></div>
       <div class="card note"><b>2 つの R の違い</b><br>
-      ・<b>材料の限界</b>：これより小さい R だと外側が割れる。規格の曲げ試験などの値で、これ以上なら材料としては曲げられる。<br>
+      ・<b>材料が割れない内R</b>：これより小さい R だと外側が割れる。規格の曲げ試験などの値で、これ以上なら材料としては曲げられる。実際にその R で曲げられるかは金型しだい。<br>
       ・<b>板金で普通に出る R</b>：曲げ型（V 曲げ）で曲げると、内 R は金型の V 幅とパンチの先の R で決まり、軟鋼なら板厚くらいになることが多い。<b>板厚より小さい R も、材料の限界以上なら金型しだいで出せる</b>（例：SPCC t2.3 で R1）。小さい R を指定するときは加工先に金型を確かめる。<br>
       ・R は<b>内 R</b> で指示する。めっき・塗装後に曲げるなら大きめに。R が小さいときは曲げ線を圧延方向と直角にする（平行だと割れやすい）。</div>
       ${src("鉄・SUS・アルミの値の出典は、選んだ材質の欄に書いています。アルミの 0.4〜3.2 mm の表は海外の規格データ（Aluminum Association 系）をまとめたものと思われます。<br>板金で普通に出る R（板厚くらい）は、機械設計Map の「一般的な設計値 1.0t」などの目安です。")}`;
@@ -835,9 +842,11 @@ CALC.stock = () => {
     const upd = () => {
       S.bn = +$("k_bn").value; S.bt = $("k_bt").value; save();
       const x = BEND[S.bn], t = parseFloat(S.bt), k = x.r(t), r = $("k_bres");
-      const rr = v => v === 0 ? "R0（密着）" : "R" + f(v * t);
+      const rr = v => v === 0 ? "制限なし" : "R" + f(v * t) + " 以上";
       r.innerHTML = k == null ? `<div class="note ng" style="margin-top:8px">この板厚の値は表にありません（曲げに向かない、または厚すぎる）。加工先に確かめてください</div>` :
-        `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">${big("材料の限界（割れない最小 内R）", rr(k))}${big("板厚の倍率", k === 0 ? "0t" : k + "t")}${big("板金で普通に出る R", "R" + f(Math.max(k, 1) * t) + " 前後")}</div>
+        `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">${big("材料が割れない内R", rr(k))}${big("板厚の倍率", k === 0 ? "密着曲げ可" : k + "t")}${big("板金で普通に出る R", "R" + f(Math.max(k, 1) * t) + " 前後")}</div>
+        ${k === 0 ? `<div class="note"><b>「制限なし」は R0 で曲げられるという意味ではありません</b>。180° 折り返して内側をくっつける「密着曲げ」でも材料が割れない、という意味です。
+        実際の内 R はパンチの先の R より小さくならないので、図面に R0 とは書かず、加工先の金型で出せる R を確かめて指示してください。</div>` : ""}
         <div class="note">${x.why}。</div>`;
     };
     $("k_bn").addEventListener("change", () => { fill(); upd(); }); $("k_bt").addEventListener("change", upd); upd();
@@ -863,7 +872,7 @@ CALC.stock = () => {
     const fin = parseFloat(S.fin), al = parseFloat($("k_al").value), r = $("k_res");
     document.querySelectorAll("#k_out span[data-v]").forEach(e => e.style.outline = "");
     if (!(fin > 0) || !(al >= 0)) { r.innerHTML = `<div class="note">仕上げの${unit}を入れると、削り出せる一番小さい素材が出ます</div>`; return; }
-    const tolOf = v => { if (!s.tol) return 0; const e = s.tol.find(e => v < e[0]); return e ? e[1] : s.tol[s.tol.length - 1][1]; };
+    const tolOf = v => { if (s.tolMap) return s.tolMap[v] || 0; if (!s.tol) return 0; const e = s.tol.find(e => v < e[0]); return e ? e[1] : s.tol[s.tol.length - 1][1]; };
     const pick = s.list.find(v => v - tolOf(v) - 2 * al >= fin - 1e-9);
     if (!pick) { r.innerHTML = `<div class="note ng">この一覧には足りる${unit}がありません</div>`; return; }
     const tl = tolOf(pick), minStock = pick - tl;
@@ -871,7 +880,7 @@ CALC.stock = () => {
     r.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
       <div style="flex:1;min-width:110px;background:#f3f7f4;border-radius:10px;padding:8px 10px"><div class="note" style="margin:0">選ぶ素材</div><div style="font-size:24px;font-weight:700;color:var(--main)">${pre}${pick}</div></div>
       <div style="flex:1;min-width:110px;background:#f3f7f4;border-radius:10px;padding:8px 10px"><div class="note" style="margin:0">片側の削り代（最小）</div><div style="font-size:24px;font-weight:700;color:var(--main)">${f((minStock - fin) / 2)}<span style="font-size:13px;font-weight:400"> mm</span></div></div></div>
-      <div class="note">必要な素材 ≧ 仕上げ ${f(fin)} ＋ 削り代 ${f(al)}×2${tl ? ` ＋ 板厚の公差 ${f(tl)}（素材がいちばん薄いとき ${f(minStock)}）` : ""}。${s.tol ? "公差は JIS G 3193（幅 1600 mm 未満）。" : ""}</div>`;
+      <div class="note">必要な素材 ≧ 仕上げ ${f(fin)} ＋ 削り代 ${f(al)}×2${tl ? ` ＋ 板厚の公差 ${f(tl)}（素材がいちばん薄いとき ${f(minStock)}）` : ""}。${s.tol ? "公差は JIS G 3193（幅 1600 mm 未満）。" : s.tolMap ? "公差は販売店のサイズ表の値。" : ""}</div>`;
   };
   $("k_fin").addEventListener("input", upd); $("k_al").addEventListener("input", upd); upd();
 };
