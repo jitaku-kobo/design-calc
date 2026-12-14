@@ -817,7 +817,7 @@ CALC.hole = () => {
       ${bigs([big("下穴径", "φ" + s.tap), big("ピッチ", P), big("下穴はねじ深さ＋", Math.round(3.5 * P * 100) / 100, "mm")])}
       <div class="note">下穴の深さ＝ねじ深さ＋（食付き 2.5山＋余裕 1山）× ピッチ（スパイラルタップの場合。ドリル先端の円すい部は別）。<br>下穴径 ≒ 呼び径 − ピッチ。アルミ・樹脂、深いねじ、転造タップでは変えることがある（タップのメーカー推奨を見る）。</div></div>
     <div class="card"><h2>止まり穴の下穴深さ</h2>
-      ${row("必要なねじ深さ（有効ねじ部）", "h_td", td0, "mm")}
+      ${row("必要なねじ深さ（完全ねじ）", "h_td", td0, "mm")}
       ${sel("タップの種類（食付き）", "h_ct", [["2.5", "スパイラルタップ 2.5山（止まり穴の標準）"], ["1.5", "上げタップ #3 1.5山"], ["5", "中タップ #2・ポイントタップ 5山"], ["9", "先タップ #1 9山"]])}
       <div id="h_tdres"></div></div>
       ${list("タップ下穴（並目）", ["呼び", "ピッチ", "下穴径", "ねじ深さに足す量<br>スパイラル 3.5P", "ポイント・中 6P"], SCR_SIZES.map(x => [x, BOLT[x][0], SCR[x].tap, Math.round(3.5 * BOLT[x][0] * 100) / 100, Math.round(6 * BOLT[x][0] * 100) / 100]))}
@@ -842,15 +842,15 @@ CALC.hole = () => {
         <rect x="40" y="${y0}" width="150" height="${Math.max(H, yTot + 40) - y0 - 4}" fill="#c9d3dc" stroke="#7a8794"/>
         <polygon points="${cx - xw / 2},${y0} ${cx + xw / 2},${y0} ${cx + xw / 2},${yCyl} ${cx},${yTot} ${cx - xw / 2},${yCyl}" fill="#fff"/>
         <rect x="${cx - dw / 2}" y="${y0}" width="${(dw - xw) / 2}" height="${yTd - y0}" fill="#e8ecef"/><rect x="${cx + xw / 2}" y="${y0}" width="${(dw - xw) / 2}" height="${yTd - y0}" fill="#e8ecef"/>${th}
-        ${dim(yTd, "有効ねじ " + f(td), "#1f7a3a")}${dim(yTap, "タップ " + f(tapD), "#2b5d3a")}${dim(yCyl, "下穴 " + f(cyl), "#7a5200")}${dim(yTot, "先端 " + f(tot), "#7a8794")}
-        <text x="${cx}" y="${y0 - 8}" font-size="11" text-anchor="middle" fill="#2b5d3a">φ${s.tap}</text></svg>`;
-      r.innerHTML = pic + bigs([big("下穴深さ（円筒部）", f(cyl) + " 以上", "mm"), big("ねじ深さに足す量", Math.round((n + 1) * P * 100) / 100, "mm"), big("先端まで", f(tot), "mm")]) + `<table>
-        <tr><td>有効ねじ深さ</td><td class="v">${f(td)}</td></tr>
-        <tr><td>＋ 食付き（${n}山 × P${P}）</td><td class="v">${f(ch)}</td></tr>
-        <tr><td>＝ タップを入れる深さ</td><td class="v">${f(tapD)}</td></tr>
-        <tr><td>＋ 余裕 1 ピッチ</td><td class="v">${f(P)}</td></tr>
-        <tr><td><b>＝ 下穴深さ（円筒部）</b></td><td class="v"><b>${f(cyl)}</b></td></tr>
-        <tr><td>＋ ドリル先端（118°、0.3×φ${s.tap}）</td><td class="v">${f(tip)}</td></tr>
+        ${dim(yTd, "完全ねじ " + f(td), "#1f7a3a")}${dim(yTap, "タップの先 " + f(tapD), "#2b5d3a")}${dim(yCyl, "下穴の底 " + f(cyl), "#7a5200")}${dim(yTot, "ドリルの先 " + f(tot), "#7a8794")}
+        <text x="${cx}" y="${y0 - 8}" font-size="11" text-anchor="middle" fill="#2b5d3a">φ${s.tap}</text></svg><div class="note">数字は穴の入口からの深さ。<b>完全ねじ</b>＝ねじ山がきちんとある深さ（ボルトが効く所）、<b>タップの先</b>＝タップ（工具）の先が届く深さ（完全ねじとの間は、タップの先の斜めの刃でできる山の低い不完全ねじ）、<b>下穴の底</b>＝下穴がまっすぐな径のまま続く深さ（図面に書く下穴深さ）、<b>ドリルの先</b>＝ドリルのとがった先の一番奥</div>`;
+      r.innerHTML = pic + bigs([big("下穴の深さ（図面に書く）", f(cyl) + " 以上", "mm"), big("ねじ深さに足す量", Math.round((n + 1) * P * 100) / 100, "mm"), big("ドリルの先まで", f(tot), "mm")]) + `<table>
+        <tr><td>完全ねじの深さ（入力）</td><td class="v">${f(td)}</td></tr>
+        <tr><td>＋ タップの先の斜めの刃（食付き ${n}山 × P${P}）</td><td class="v">${f(ch)}</td></tr>
+        <tr><td>＝ タップの先が届く深さ</td><td class="v">${f(tapD)}</td></tr>
+        <tr><td>＋ 余裕 1 ピッチ（タップが底に当たらない・切りくずの逃げ）</td><td class="v">${f(P)}</td></tr>
+        <tr><td><b>＝ 下穴の底（図面に書く下穴深さ）</b></td><td class="v"><b>${f(cyl)}</b></td></tr>
+        <tr><td>＋ ドリルのとがった先（118°、0.3×φ${s.tap}）</td><td class="v">${f(tip)}</td></tr>
         </table>
         <div class="note">図面には「φ${s.tap} 深さ ${Math.ceil(cyl)}、${m} 深さ ${f(td)}」のように書くのが一般的（下穴深さは円筒部で指示）。
         タップ先端に突出しセンタがあるときはその分も足す。切りくずが残りやすい・底をさらう工程が無いときは余裕を多めに。
