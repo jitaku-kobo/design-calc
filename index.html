@@ -75,7 +75,7 @@ const TOOLS = [
   { key: "bolt", ic: "🔩", name: "ボルト締付", sub: "締付トルク ⇄ 軸力、強度区分ごとの目安" },
   { key: "blen", ic: "↧", name: "ボルト長さ・かかり", sub: "かかりしろ・底付き・使える長さ" },
   { key: "bearing", ic: "◎", name: "軸受寿命", sub: "基本定格寿命 L10・時間寿命" },
-  { key: "cyl", ic: "▭", name: "エアシリンダ", sub: "推力・必要チューブ内径・空気消費量" },
+  { key: "cyl", ic: "▭", name: "エアシリンダ", sub: "搬送重量で OK/NG・推力・空気消費量" },
   { key: "motor", ic: "⚙", name: "モータ容量（ボールねじ）", sub: "必要トルク・回転数・慣性モーメント比" },
 ];
 
@@ -430,7 +430,15 @@ PAGES.cyl = () => {
     ${row("使用圧力", "c_p", 0.5, "MPa")}
     <div id="c_out"></div>
   </div>
-  <div class="card"><h2>必要な内径を選ぶ</h2>
+  <div class="card"><h2>搬送重量で判定</h2>
+    ${row("搬送重量（ワーク＋治具・ハンド）", "c_m", 5, "kg")}
+    <input type="hidden" id="c_dir" value="v">
+    <div class="seg" id="c_dirseg"><button data-v="v">上下</button><button data-v="h">水平（リニアガイド）</button></div>
+    ${row("上下の基準", "c_kv", 2.5, "倍（重量に対する推力）")}
+    ${row("水平の基準", "c_kh", 0.1, "倍（重量に対する推力）")}
+    <div id="c_judge"></div>
+  </div>
+  <div class="card"><h2>力から内径を選ぶ（負荷率）</h2>
     ${row("必要な力", "c_f", 300, "N")}
     ${row("負荷率", "c_lr", 50, "% 動作 50 以下・静的 70 以下")}
     <div id="c_sel"></div>
@@ -440,16 +448,34 @@ PAGES.cyl = () => {
     ${row("1分あたりの往復回数", "c_cy", 10, "回/min")}
     <div id="c_air"></div>
   </div>
-  <div class="card note"><b>式</b>：押し F = π/4·D²·P、引き F = π/4·(D² − d²)·P。負荷率 = 負荷 ÷ 理論推力。
+  <div class="card note"><b>式</b>：押し F = π/4·D²·P、引き F = π/4·(D² − d²)·P。負荷率 = 負荷 ÷ 理論推力。搬送重量の判定は、理論推力 ≥ 重量 × 倍率（上下 2.5 倍・水平 0.1 倍を基準。倍率は変更可）。
   空気消費量は 1 往復分の容積 × (P + 0.1013)/0.1013（大気圧換算、配管分を除く）。<br>
   <b>前提と限界</b>：ロッド径は一般的な値で、メーカー・シリーズで違います。摩擦・速度・横荷重・クッション能力は別に確認してください。</div>`;
   $("c_d").value = "32";
+  document.querySelectorAll("#c_dirseg button").forEach(btn => btn.onclick = () => { $("c_dir").value = btn.dataset.v; CALC.cyl(); saveInputs("cyl"); });
 };
 CALC.cyl = () => {
   const D = num("c_d"), rod = CYL.find(c => c[0] === D)[1], P = num("c_p");
   const push = Math.PI / 4 * D * D * P, pull = Math.PI / 4 * (D * D - rod * rod) * P;
   $("c_out").innerHTML = `<table><tr><td>押し側の理論推力</td><td class="v">${fmt(push, 0)} N</td></tr>
     <tr><td>引き側の理論推力</td><td class="v">${fmt(pull, 0)} N</td></tr></table>`;
+  // 搬送重量で判定：理論推力 ≥ 重量 × 倍率 なら OK
+  const vert = $("c_dir").value !== "h";
+  document.querySelectorAll("#c_dirseg button").forEach(btn => btn.classList.toggle("on", btn.dataset.v === (vert ? "v" : "h")));
+  const Wn = num("c_m") * G, k = vert ? num("c_kv") : num("c_kh"), needW = Wn * k;
+  const pushOf = c => Math.PI / 4 * c[0] * c[0] * P, pullOf = c => Math.PI / 4 * (c[0] * c[0] - c[1] * c[1]) * P;
+  const jd = (f) => f >= needW ? `<span class="ok">OK</span>` : `<span class="ng">NG</span>`;
+  const minPush = CYL.find(c => pushOf(c) >= needW), minPull = CYL.find(c => pullOf(c) >= needW);
+  $("c_judge").innerHTML = `
+    <div class="note">基準：理論推力が 搬送重量 × ${k} 倍（${vert ? "上下" : "水平"}）以上で OK</div>
+    <table>
+      <tr><td>搬送重量</td><td class="v">${fmt(Wn, 1)} N</td></tr>
+      <tr><td>必要な理論推力</td><td class="v">${fmt(needW, 1)} N</td></tr>
+      <tr><td>φ${D} 押しで使う（${fmt(push, 0)} N ＝ 重量の ${fmt(push / Wn, 2)} 倍）</td><td class="v big">${jd(push)}</td></tr>
+      <tr><td>φ${D} 引きで使う（${fmt(pull, 0)} N ＝ 重量の ${fmt(pull / Wn, 2)} 倍）</td><td class="v big">${jd(pull)}</td></tr>
+      <tr><td>OK になる最小の内径（押し）</td><td class="v">${minPush ? "φ" + minPush[0] : "φ125 超"}</td></tr>
+      <tr><td>OK になる最小の内径（引き）</td><td class="v">${minPull ? "φ" + minPull[0] : "φ125 超"}</td></tr>
+    </table>`;
   const need = num("c_f") / (num("c_lr") / 100);
   const ok = CYL.find(c => Math.PI / 4 * c[0] * c[0] * P >= need);
   const okPull = CYL.find(c => Math.PI / 4 * (c[0] * c[0] - c[1] * c[1]) * P >= need);
