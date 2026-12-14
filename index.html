@@ -832,9 +832,10 @@ CALC.stock = () => {
       <div id="k_bres"></div></div>
       <div class="card note"><b>2 つの R の違い</b><br>
       ・<b>材料が割れない内R</b>：これより小さい R だと外側が割れる。規格の曲げ試験などの値で、これ以上なら材料としては曲げられる。実際にその R で曲げられるかは金型しだい。<br>
-      ・<b>板金で普通に出る R</b>：曲げ型（V 曲げ）で曲げると、内 R は金型の V 幅とパンチの先の R で決まり、軟鋼なら板厚くらいになることが多い。<b>板厚より小さい R も、材料の限界以上なら金型しだいで出せる</b>（例：SPCC t2.3 で R1）。小さい R を指定するときは加工先に金型を確かめる。<br>
+      ・<b>普通の曲げで出る R</b>：V 曲げの内 R はダイの V 幅で決まり、内R ≒ V 幅 ÷ 6。普通の曲げ（ボトミング）の V 幅は板厚 2.6 以下で 6t なので R ≒ 板厚、3〜8 は 8t で R ≒ 1.3t。<br>
+      ・<b>もっと小さい R</b>：V 幅を小さくしてパンチを食い込ませるコイニング（V 幅 5t、R ≒ 0.8t）や、先の R が小さいパンチ・専用の金型を使う。加工先の設備しだいなので、小さい R を指示するときは加工先に確かめる。<br>
       ・R は<b>内 R</b> で指示する。めっき・塗装後に曲げるなら大きめに。R が小さいときは曲げ線を圧延方向と直角にする（平行だと割れやすい）。</div>
-      ${src("鉄・SUS・アルミの値の出典は、選んだ材質の欄に書いています。アルミの 0.4〜3.2 mm の表は海外の規格データ（Aluminum Association 系）をまとめたものと思われます。<br>板金で普通に出る R（板厚くらい）は、機械設計Map の「一般的な設計値 1.0t」などの目安です。")}`;
+      ${src("鉄・SUS・アルミの値の出典は、選んだ材質の欄に書いています。アルミの 0.4〜3.2 mm の表は海外の規格データ（Aluminum Association 系）をまとめたものと思われます。<br>普通の曲げ・コイニングの R：アマダの金型サイト「金型ワールド」の「曲げの種類・ダイの V 幅選定」（内側曲げ半径 ≒ V/6、V 幅の目安表）から計算。アマダ「板金加工の基礎講座」でも、最小曲げ半径の概略は SPCC・SPHC 1t、SS400 1.5t、SUS430 1t、A5052-O 1t。")}`;
     const fill = () => { const x = BEND[+$("k_bn").value]; const cur = parseFloat(S.bt);
       $("k_bt").innerHTML = x.ts.map(t => `<option value="${t}">${t}</option>`).join("");
       $("k_bt").value = x.ts.includes(cur) ? cur : x.ts.includes(2) ? 2 : x.ts[0]; };
@@ -843,8 +844,13 @@ CALC.stock = () => {
       S.bn = +$("k_bn").value; S.bt = $("k_bt").value; save();
       const x = BEND[S.bn], t = parseFloat(S.bt), k = x.r(t), r = $("k_bres");
       const rr = v => v === 0 ? "制限なし" : "R" + f(v * t) + " 以上";
+      // 金型ワールド（アマダ）：内R ≒ V/6、ボトミングの V 幅 = 6t（〜2.6）・8t（3〜8）・10t（9〜10）・12t（12〜）、コイニング 5t
+      const vb = t <= 2.6 ? 6 : t <= 8 ? 8 : t <= 10 ? 10 : 12, rN = vb * t / 6, rC = 5 * t / 6, rm = (k || 0) * t;
+      const pr = v => "R" + f(Math.max(v, rm));
       r.innerHTML = k == null ? `<div class="note ng" style="margin-top:8px">この板厚の値は表にありません（曲げに向かない、または厚すぎる）。加工先に確かめてください</div>` :
-        `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">${big("材料が割れない内R", rr(k))}${big("板厚の倍率", k === 0 ? "密着曲げ可" : k + "t")}${big("板金で普通に出る R", "R" + f(Math.max(k, 1) * t) + " 前後")}</div>
+        `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">${big("普通の曲げで出る R", pr(rN) + " 前後")}${big("小さくしたいとき（コイニング）", pr(rC) + " 前後")}${big("材料が割れない内R", rr(k))}</div>
+        <div class="note">普通の曲げ（ボトミング）：V 幅 ${vb}t ≒ ${f(vb * t)} mm → 内R ≒ V/6。コイニング：V 幅 5t ≒ ${f(5 * t)} mm（加圧力はボトミングの 5〜8 倍）。
+        実際の V 幅は金型の決まった寸法から選ぶので、R は少し前後する。${Math.max(rC, rm) > rC + 1e-9 ? "<b>この材質は材料の限界の方が大きいので、限界の R を出しています。</b>" : ""}</div>
         ${k === 0 ? `<div class="note"><b>「制限なし」は R0 で曲げられるという意味ではありません</b>。180° 折り返して内側をくっつける「密着曲げ」でも材料が割れない、という意味です。
         実際の内 R はパンチの先の R より小さくならないので、図面に R0 とは書かず、加工先の金型で出せる R を確かめて指示してください。</div>` : ""}
         <div class="note">${x.why}。</div>`;
