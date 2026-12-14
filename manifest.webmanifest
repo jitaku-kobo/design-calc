@@ -1,0 +1,14 @@
+{
+  "name": "設計計算ポケット",
+  "short_name": "設計計算",
+  "description": "機械設計の計算（はめあい・ボルト・軸受寿命・シリンダ・モータ容量）をスマホで",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f5f2",
+  "theme_color": "#2b5d3a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>設計計算ポケット</title>
+<meta name="theme-color" content="#2b5d3a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root { --main:#2b5d3a; --bg:#f3f5f2; --card:#fff; --line:#d9ded8; --sub:#667; --ok:#1f7a3a; --ng:#b3261e; --warn:#a15c00; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif; background:var(--bg); color:#222; font-size:16px; }
+  header { background:var(--main); color:#fff; padding:14px 16px calc(14px); padding-top:calc(14px + env(safe-area-inset-top)); display:flex; align-items:center; gap:10px; position:sticky; top:0; z-index:5; }
+  header h1 { font-size:18px; margin:0; flex:1; }
+  #back { background:none; border:none; color:#fff; font-size:22px; padding:0 6px; display:none; }
+  main { max-width:640px; margin:0 auto; padding:12px 12px 40px; }
+  .menu { display:grid; gap:10px; }
+  .menu button { text-align:left; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; font-size:16px; display:flex; gap:12px; align-items:center; }
+  .menu .ic { font-size:26px; width:36px; text-align:center; }
+  .menu small { display:block; color:var(--sub); font-size:13px; margin-top:2px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  .card h2 { font-size:15px; margin:0 0 10px; color:var(--main); }
+  label.row { display:grid; grid-template-columns: 1fr 130px; align-items:center; gap:8px; margin:8px 0; font-size:14px; }
+  label.row span.u { color:var(--sub); font-size:12px; }
+  input, select { width:100%; font-size:16px; padding:8px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  .seg { display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 8px; }
+  .seg button { flex:1; padding:8px; border:1px solid var(--line); background:#fff; border-radius:8px; font-size:14px; }
+  .seg button.on { background:var(--main); color:#fff; border-color:var(--main); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td, th { padding:6px 4px; border-bottom:1px solid #eee; text-align:left; }
+  td.v { text-align:right; font-weight:600; font-variant-numeric:tabular-nums; }
+  .big { font-size:22px; font-weight:700; color:var(--main); }
+  .ok { color:var(--ok); } .ng { color:var(--ng); } .warn { color:var(--warn); }
+  .note { font-size:12.5px; color:var(--sub); line-height:1.6; }
+  .note b { color:#444; }
+  .tag { display:inline-block; font-size:11px; padding:1px 6px; border-radius:6px; background:#fff4d6; color:#7a5200; margin-left:4px; }
+  .bar { height:22px; position:relative; background:#f0f0f0; border-radius:4px; margin:4px 0; }
+  .bar div { position:absolute; top:0; bottom:0; border-radius:3px; }
+  footer { text-align:center; font-size:12px; color:var(--sub); margin-top:20px; }
+</style>
+</head>
+<body>
+<header><button id="back" onclick="go('')" aria-label="戻る">‹</button><h1 id="title">設計計算ポケット</h1></header>
+<main id="app"></main>
+
+<script>
+// ===== 共通 =====
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 1) => (isFinite(v) ? Number(v).toLocaleString("ja-JP", { maximumFractionDigits: d, minimumFractionDigits: d }) : "—");
+const num = id => parseFloat($(id).value);
+const G = 9.80665;
+
+// 入力は端末に保存して、次に開いたとき同じ値から始める
+function saveInputs(key) {
+  const o = {};
+  document.querySelectorAll("#app input, #app select").forEach(e => { if (e.id) o[e.id] = e.value; });
+  localStorage.setItem("in_" + key, JSON.stringify(o));
+}
+function loadInputs(key) {
+  try {
+    const o = JSON.parse(localStorage.getItem("in_" + key) || "{}");
+    for (const k in o) if ($(k)) $(k).value = o[k];
+  } catch (e) {}
+}
+function row(label, id, val, unit, attrs = "") {
+  return `<label class="row"><span>${label} <span class="u">${unit}</span></span><input id="${id}" type="number" inputmode="decimal" value="${val}" ${attrs}></label>`;
+}
+function sel(label, id, opts, unit = "") {
+  return `<label class="row"><span>${label} <span class="u">${unit}</span></span><select id="${id}">${opts.map(o => Array.isArray(o) ? `<option value="${o[0]}">${o[1]}</option>` : `<option>${o}</option>`).join("")}</select></label>`;
+}
+
+const TOOLS = [
+  { key: "fit", ic: "⊙", name: "はめあい公差", sub: "穴・軸の寸法許容差とすきま／しめしろ" },
+  { key: "bolt", ic: "🔩", name: "ボルト締付", sub: "締付トルク ⇄ 軸力、強度区分ごとの目安" },
+  { key: "bearing", ic: "◎", name: "軸受寿命", sub: "基本定格寿命 L10・時間寿命" },
+  { key: "cyl", ic: "▭", name: "エアシリンダ", sub: "推力・必要チューブ内径・空気消費量" },
+  { key: "motor", ic: "⚙", name: "モータ容量（ボールねじ）", sub: "必要トルク・回転数・慣性モーメント比" },
+];
+
+function go(key) {
+  location.hash = key;
+}
+function render() {
+  const key = location.hash.slice(1);
+  const t = TOOLS.find(t => t.key === key);
+  $("back").style.display = t ? "block" : "none";
+  $("title").textContent = t ? t.name : "設計計算ポケット";
+  window.scrollTo(0, 0);
+  if (!t) {
+    $("app").innerHTML = `<div class="menu">${TOOLS.map(t =>
+      `<button onclick="go('${t.key}')"><span class="ic">${t.ic}</span><span>${t.name}<small>${t.sub}</small></span></button>`).join("")}</div>
+      <footer>計算結果は目安です。最終確認は JIS・メーカーカタログで。<br>入力値はこの端末の中だけに保存されます。</footer>`;
+    return;
+  }
+  PAGES[key]();
+  loadInputs(key);
+  const calc = CALC[key];
+  document.querySelectorAll("#app input, #app select").forEach(e => e.addEventListener("input", () => { calc(); saveInputs(key); }));
+  calc();
+}
+window.addEventListener("hashchange", render);
+
+// ===== はめあい（JIS B 0401 / ISO 286、基準寸法 500mm 以下） =====
+const RANGES = [3, 6, 10, 18, 30, 50, 80, 120, 180, 250, 315, 400, 500]; // 各区分の上限（「を超え〜以下」）
+const IT = {
+  5: [4, 5, 6, 8, 9, 11, 13, 15, 18, 20, 23, 25, 27],
+  6: [6, 8, 9, 11, 13, 16, 19, 22, 25, 29, 32, 36, 40],
+  7: [10, 12, 15, 18, 21, 25, 30, 35, 40, 46, 52, 57, 63],
+  8: [14, 18, 22, 27, 33, 39, 46, 54, 63, 72, 81, 89, 97],
+  9: [25, 30, 36, 43, 52, 62, 74, 87, 100, 115, 130, 140, 155],
+  10: [40, 48, 58, 70, 84, 100, 120, 140, 160, 185, 210, 230, 250],
+  11: [60, 75, 90, 110, 130, 160, 190, 220, 250, 290, 320, 360, 400],
+};
+// 軸の基礎となる寸法許容差（µm）：e,f,g は上の許容差 es、k,m,n,p は下の許容差 ei
+const SHAFT_FD = {
+  e: [-14, -20, -25, -32, -40, -50, -60, -72, -85, -100, -110, -125, -135],
+  f: [-6, -10, -13, -16, -20, -25, -30, -36, -43, -50, -56, -62, -68],
+  g: [-2, -4, -5, -6, -7, -9, -10, -12, -14, -15, -17, -18, -20],
+  h: Array(13).fill(0),
+  k: [0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5],
+  m: [2, 4, 6, 7, 8, 9, 11, 13, 15, 17, 20, 21, 23],
+  n: [4, 8, 10, 12, 15, 17, 20, 23, 27, 31, 34, 37, 40],
+  p: [6, 12, 15, 18, 22, 26, 32, 37, 43, 50, 56, 62, 68],
+};
+function rangeIdx(d) { if (!(d > 0) || d > 500) return -1; return RANGES.findIndex(r => d <= r); }
+function jsHalf(it, g) { return g >= 7 && it % 2 ? (it - 1) / 2 : it / 2; }
+// 軸の [上, 下] 許容差 µm
+function shaftTol(letter, g, i) {
+  const it = IT[g][i];
+  if (letter === "js") { const h = jsHalf(it, g); return [h, -h]; }
+  let ei;
+  if ("efgh".includes(letter)) { const es = SHAFT_FD[letter][i]; return [es, es - it]; }
+  ei = SHAFT_FD[letter][i];
+  if (letter === "k" && !(g >= 4 && g <= 7)) ei = 0; // k は IT4〜7 以外では 0
+  return [ei + it, ei];
+}
+// 穴の [上, 下] 許容差 µm
+function holeTol(letter, g, i) {
+  const it = IT[g][i];
+  const L = letter.toLowerCase();
+  if (L === "js") { const h = jsHalf(it, g); return [h, -h]; }
+  if ("efgh".includes(L)) { const EI = -SHAFT_FD[L][i]; return [EI + it, EI]; }
+  // K, M, N（IT8 以下）、P（IT7 以下）は Δ = IT(n) − IT(n−1) を足す。3mm 以下は Δ なし
+  const delta = i === 0 ? 0 : IT[g][i] - (IT[g - 1] ? IT[g - 1][i] : 0);
+  let ES = -SHAFT_FD[L][i] + delta;
+  if (L === "k" && i === 0) ES = 0;
+  return [ES, ES - it];
+}
+PAGES = {};
+CALC = {};
+PAGES.fit = () => {
+  const holes = ["H6", "H7", "H8", "H9", "G7", "F8", "E9", "JS7", "K7", "M7", "N7", "P7"];
+  const shafts = ["e8", "f7", "g6", "h6", "h7", "h9", "js6", "k6", "m6", "n6", "p6"];
+  $("app").innerHTML = `
+  <div class="card"><h2>入力</h2>
+    ${row("基準寸法", "f_d", 20, "mm（500 以下）")}
+    ${sel("穴の公差域", "f_h", holes)}
+    ${sel("軸の公差域", "f_s", shafts)}
+    <div class="seg" id="f_pre">
+      <button data-v="H7,g6">H7/g6 すきま</button><button data-v="H7,h6">H7/h6 中間寄り</button>
+      <button data-v="H7,k6">H7/k6 中間</button><button data-v="H7,p6">H7/p6 しまり</button>
+    </div>
+  </div>
+  <div class="card"><h2>結果</h2><div id="f_out"></div></div>
+  <div class="card note"><b>前提と限界</b><br>
+  JIS B 0401-1/-2（ISO 286）の IT 値と基礎となる寸法許容差を内蔵し、穴の K・M・N・P は Δ 値の規則で求めています。
+  対応は 500mm 以下・上の公差域のみ。r・s などの区分が細かい公差域は未対応です。<span class="tag">未照合</span>
+  JIS 表と全区分を照合するまでは、使う前に表で確かめてください。</div>`;
+  $("f_h").value = "H7"; $("f_s").value = "g6";
+  document.querySelectorAll("#f_pre button").forEach(b => b.onclick = () => {
+    const [h, s] = b.dataset.v.split(","); $("f_h").value = h; $("f_s").value = s; CALC.fit(); saveInputs("fit");
+  });
+};
+CALC.fit = () => {
+  const d = num("f_d"), i = rangeIdx(d);
+  if (i < 0) { $("f_out").innerHTML = `<span class="ng">0 を超え 500mm 以下で入力してください</span>`; return; }
+  const parse = s => { const m = s.match(/^([A-Za-z]+)(\d+)$/); return [m[1], +m[2]]; };
+  const [hl, hg] = parse($("f_h").value), [sl, sg] = parse($("f_s").value);
+  const [HU, HL] = holeTol(hl, hg, i), [SU, SL] = shaftTol(sl, sg, i);
+  const maxC = HU - SL, minC = HL - SU; // 正＝すきま、負＝しめしろ
+  let kind = minC >= 0 ? ["すきまばめ", "ok"] : maxC <= 0 ? ["しまりばめ", "ng"] : ["中間ばめ", "warn"];
+  const sg_ = v => (v > 0 ? "+" : "") + v;
+  const lo = Math.min(HL, SL, 0), hi = Math.max(HU, SU, 0), span = hi - lo || 1;
+  const pos = (a, b, c) => `<div style="left:${(a - lo) / span * 100}%;width:${Math.max((b - a) / span * 100, 1)}%;background:${c}"></div>`;
+  const zero = `<div style="left:${(0 - lo) / span * 100}%;width:2px;background:#222"></div>`;
+  const cl = v => v >= 0 ? `すきま ${v} µm` : `しめしろ ${-v} µm`;
+  $("f_out").innerHTML = `
+    <div class="big ${kind[1]}">${kind[0]}</div>
+    <div class="note">寸法区分：${i ? RANGES[i - 1] : 0} を超え ${RANGES[i]} 以下</div>
+    <table>
+      <tr><th></th><th>上の許容差</th><th>下の許容差</th><th>寸法</th></tr>
+      <tr><td>穴 ${hl}${hg}</td><td class="v">${sg_(HU)} µm</td><td class="v">${sg_(HL)} µm</td><td class="v">${(d + HL / 1000).toFixed(3)}〜${(d + HU / 1000).toFixed(3)}</td></tr>
+      <tr><td>軸 ${sl}${sg}</td><td class="v">${sg_(SU)} µm</td><td class="v">${sg_(SL)} µm</td><td class="v">${(d + SL / 1000).toFixed(3)}〜${(d + SU / 1000).toFixed(3)}</td></tr>
+      <tr><td>最大</td><td class="v" colspan="3">${cl(maxC)}</td></tr>
+      <tr><td>最小</td><td class="v" colspan="3">${cl(minC)}</td></tr>
+    </table>
+    <div class="note" style="margin-top:8px">穴（青）と軸（橙）。黒線が基準寸法</div>
+    <div class="bar">${pos(HL, HU, "#4a7fc1")}${zero}</div>
+    <div class="bar">${pos(SL, SU, "#e08a2c")}${zero}</div>`;
+};
+
+// ===== ボルト締付（並目ねじ、鋼製ボルト） =====
+const BOLT = { // 呼び: [ピッチ mm, 有効断面積 As mm²]
+  M3: [0.5, 5.03], M4: [0.7, 8.78], M5: [0.8, 14.2], M6: [1.0, 20.1], M8: [1.25, 36.6], M10: [1.5, 58.0],
+  M12: [1.75, 84.3], M16: [2.0, 157], M20: [2.5, 245], M24: [3.0, 353], M30: [3.5, 561],
+};
+const GRADE = { // 降伏点（0.2%耐力）の下限 MPa（ISO 898-1 / ISO 3506-1）
+  "8.8": d => (d <= 16 ? 640 : 660), "10.9": () => 940, "12.9": () => 1100, "A2-70（SUS）": () => 450,
+};
+PAGES.bolt = () => {
+  $("app").innerHTML = `
+  <div class="card"><h2>入力</h2>
+    ${sel("ねじの呼び", "b_m", Object.keys(BOLT))}
+    ${sel("強度区分", "b_g", Object.keys(GRADE))}
+    ${row("トルク係数 K", "b_k", 0.2, "乾燥・油付き 0.2 前後")}
+    ${row("降伏点に対する比率", "b_r", 70, "%")}
+    ${row("実際の締付トルク（任意）", "b_t", "", "N·m")}
+  </div>
+  <div class="card"><h2>結果</h2><div id="b_out"></div></div>
+  <div class="card note"><b>式</b>：T = K · d · F（T 締付トルク、d 呼び径、F 軸力）。推奨軸力 F = 降伏点 × As × 比率。<br>
+  <b>前提と限界</b>：K は表面処理・潤滑・座面で 0.12〜0.3 程度まで変わり、軸力のばらつきは大きいです。
+  めねじ側（アルミ・樹脂など）の強度、座面の陥没、疲労はこの計算に入っていません。</div>`;
+  $("b_m").value = "M8"; $("b_g").value = "10.9";
+};
+CALC.bolt = () => {
+  const m = $("b_m").value, d = parseFloat(m.slice(1)), [, As] = BOLT[m];
+  const sy = GRADE[$("b_g").value](d), K = num("b_k"), r = num("b_r") / 100;
+  const Fy = sy * As, F = Fy * r, T = K * d * F / 1000; // N·m
+  let extra = "";
+  const Tin = num("b_t");
+  if (Tin > 0) {
+    const Fin = Tin * 1000 / (K * d), ratio = Fin / Fy * 100;
+    extra = `<tr><td>入力トルクでの軸力</td><td class="v">${fmt(Fin / 1000, 2)} kN</td></tr>
+      <tr><td>降伏時の軸力に対して</td><td class="v ${ratio > 90 ? "ng" : ratio > 75 ? "warn" : "ok"}">${fmt(ratio, 0)} %</td></tr>`;
+  }
+  $("b_out").innerHTML = `
+    <div class="note">推奨締付トルク</div><div class="big">${fmt(T, 1)} N·m</div>
+    <table>
+      <tr><td>推奨軸力</td><td class="v">${fmt(F / 1000, 2)} kN</td></tr>
+      <tr><td>降伏時の軸力（As × 降伏点）</td><td class="v">${fmt(Fy / 1000, 2)} kN</td></tr>
+      <tr><td>有効断面積 As</td><td class="v">${As} mm²</td></tr>
+      <tr><td>降伏点（下限）</td><td class="v">${sy} MPa</td></tr>
+      ${extra}
+    </table>`;
+};
+
+// ===== 軸受寿命 =====
+PAGES.bearing = () => {
+  $("app").innerHTML = `
+  <div class="card"><h2>入力</h2>
+    <div class="seg" id="r_type"><button data-v="3" class="on">玉軸受</button><button data-v="3.333">ころ軸受</button></div>
+    ${row("基本動定格荷重 C", "r_c", 14.0, "kN（カタログ値）")}
+    ${row("ラジアル荷重 Fr", "r_fr", 2.0, "kN")}
+    ${row("アキシアル荷重 Fa", "r_fa", 0, "kN")}
+    ${row("係数 X", "r_x", 1, "Fa なしなら 1")}
+    ${row("係数 Y", "r_y", 0, "カタログの表から")}
+    ${row("荷重係数 fw", "r_fw", 1.2, "衝撃少 1.0〜1.2")}
+    ${row("回転数", "r_n", 1500, "min⁻¹")}
+    ${row("1日の運転時間", "r_h", 16, "h")}
+  </div>
+  <div class="card"><h2>結果</h2><div id="r_out"></div></div>
+  <div class="card note"><b>式</b>：P = fw (X·Fr + Y·Fa)、L10 = (C/P)<sup>p</sup> × 10⁶ 回転（玉 p=3、ころ p=10/3）、L10h = L10 / (60n)。<br>
+  <b>前提と限界</b>：信頼度 90% の基本定格寿命です。潤滑・汚れ・温度による修正（aISO など）は入っていません。
+  X・Y は軸受の種類と Fa/C0 で変わるので、使う軸受のカタログの表から入れてください。</div>`;
+  document.querySelectorAll("#r_type button").forEach(b => b.onclick = () => {
+    document.querySelectorAll("#r_type button").forEach(x => x.classList.toggle("on", x === b)); CALC.bearing();
+  });
+};
+CALC.bearing = () => {
+  const p = parseFloat(document.querySelector("#r_type .on").dataset.v);
+  const P = num("r_fw") * (num("r_x") * num("r_fr") + num("r_y") * num("r_fa"));
+  const L10 = Math.pow(num("r_c") / P, p); // 10^6 回転
+  const Lh = L10 * 1e6 / (60 * num("r_n"));
+  const years = Lh / (num("r_h") * 250);
+  const cls = Lh >= 20000 ? "ok" : Lh >= 8000 ? "warn" : "ng";
+  $("r_out").innerHTML = `
+    <div class="note">基本定格寿命（時間）</div><div class="big ${cls}">${fmt(Lh, 0)} h</div>
+    <table>
+      <tr><td>動等価荷重 P</td><td class="v">${fmt(P, 2)} kN</td></tr>
+      <tr><td>C / P</td><td class="v">${fmt(num("r_c") / P, 2)}</td></tr>
+      <tr><td>L10</td><td class="v">${fmt(L10, 1)} × 10⁶ 回転</td></tr>
+      <tr><td>年数（年 250 日稼働）</td><td class="v">${fmt(years, 1)} 年</td></tr>
+    </table>
+    <div class="note">目安：連続運転の一般機械 20,000〜30,000 h、8 時間稼働の機械 10,000〜20,000 h（用途で決める）</div>`;
+};
+
+// ===== エアシリンダ =====
+const CYL = [[6, 3], [10, 4], [16, 6], [20, 8], [25, 10], [32, 12], [40, 16], [50, 20], [63, 20], [80, 25], [100, 30], [125, 32]];
+PAGES.cyl = () => {
+  $("app").innerHTML = `
+  <div class="card"><h2>推力を求める</h2>
+    ${sel("チューブ内径", "c_d", CYL.map(c => [c[0], "φ" + c[0] + "（ロッド φ" + c[1] + "）"]), "")}
+    ${row("使用圧力", "c_p", 0.5, "MPa")}
+    <div id="c_out"></div>
+  </div>
+  <div class="card"><h2>必要な内径を選ぶ</h2>
+    ${row("必要な力", "c_f", 300, "N")}
+    ${row("負荷率", "c_lr", 50, "% 動作 50 以下・静的 70 以下")}
+    <div id="c_sel"></div>
+  </div>
+  <div class="card"><h2>空気消費量</h2>
+    ${row("ストローク", "c_st", 100, "mm")}
+    ${row("1分あたりの往復回数", "c_cy", 10, "回/min")}
+    <div id="c_air"></div>
+  </div>
+  <div class="card note"><b>式</b>：押し F = π/4·D²·P、引き F = π/4·(D² − d²)·P。負荷率 = 負荷 ÷ 理論推力。
+  空気消費量は 1 往復分の容積 × (P + 0.1013)/0.1013（大気圧換算、配管分を除く）。<br>
+  <b>前提と限界</b>：ロッド径は一般的な値で、メーカー・シリーズで違います。摩擦・速度・横荷重・クッション能力は別に確認してください。</div>`;
+  $("c_d").value = "32";
+};
+CALC.cyl = () => {
+  const D = num("c_d"), rod = CYL.find(c => c[0] === D)[1], P = num("c_p");
+  const push = Math.PI / 4 * D * D * P, pull = Math.PI / 4 * (D * D - rod * rod) * P;
+  $("c_out").innerHTML = `<table><tr><td>押し側の理論推力</td><td class="v">${fmt(push, 0)} N</td></tr>
+    <tr><td>引き側の理論推力</td><td class="v">${fmt(pull, 0)} N</td></tr></table>`;
+  const need = num("c_f") / (num("c_lr") / 100);
+  const ok = CYL.find(c => Math.PI / 4 * c[0] * c[0] * P >= need);
+  const okPull = CYL.find(c => Math.PI / 4 * (c[0] * c[0] - c[1] * c[1]) * P >= need);
+  $("c_sel").innerHTML = `<table><tr><td>必要な理論推力</td><td class="v">${fmt(need, 0)} N</td></tr>
+    <tr><td>押しで使う場合</td><td class="v ok">${ok ? "φ" + ok[0] + " 以上" : "φ125 超"}</td></tr>
+    <tr><td>引きで使う場合</td><td class="v ok">${okPull ? "φ" + okPull[0] + " 以上" : "φ125 超"}</td></tr></table>`;
+  const st = num("c_st"), vol = (Math.PI / 4 * D * D + Math.PI / 4 * (D * D - rod * rod)) * st / 1e6; // L/往復
+  const q = vol * (P + 0.1013) / 0.1013 * num("c_cy");
+  $("c_air").innerHTML = `<table><tr><td>1 往復の容積</td><td class="v">${fmt(vol, 3)} L</td></tr>
+    <tr><td>空気消費量（大気圧換算）</td><td class="v">${fmt(q, 1)} L/min (ANR)</td></tr></table>`;
+};
+
+// ===== モータ容量（ボールねじ駆動） =====
+PAGES.motor = () => {
+  $("app").innerHTML = `
+  <div class="card"><h2>機構</h2>
+    <div class="seg" id="m_dir"><button data-v="h" class="on">水平</button><button data-v="v">垂直（上昇）</button></div>
+    ${row("移動部の質量", "m_m", 30, "kg")}
+    ${row("案内の摩擦係数 μ", "m_mu", 0.01, "リニアガイド 0.01 前後")}
+    ${row("外力（加工反力など）", "m_fe", 0, "N")}
+    ${row("ボールねじ リード", "m_l", 10, "mm")}
+    ${row("ボールねじ 軸径", "m_d", 20, "mm")}
+    ${row("ボールねじ 長さ", "m_len", 600, "mm")}
+    ${row("ボールねじ 効率 η", "m_eta", 0.9, "")}
+    ${row("減速比（モータ側÷ねじ側）", "m_i", 1, "直結なら 1")}
+  </div>
+  <div class="card"><h2>動かし方</h2>
+    ${row("最高速度", "m_v", 500, "mm/s")}
+    ${row("加速時間", "m_ta", 0.1, "s")}
+  </div>
+  <div class="card"><h2>モータ（候補）</h2>
+    ${row("ロータ慣性モーメント", "m_jm", 0.37, "×10⁻⁴ kg·m²")}
+    ${row("定格トルク", "m_tr", 1.27, "N·m")}
+    ${row("最大トルク", "m_tp", 4.46, "N·m")}
+    ${row("定格回転数", "m_nr", 3000, "min⁻¹")}
+    ${row("許容慣性モーメント比", "m_jr", 10, "倍（メーカー推奨）")}
+  </div>
+  <div class="card"><h2>結果</h2><div id="m_out"></div></div>
+  <div class="card note"><b>式</b>：F = μ·m·g（垂直は m·g）＋外力、負荷トルク TL = F·L / (2π·η) ÷ 減速比、
+  負荷慣性 J = m·(L/2π)² + π·ρ·ℓ·d⁴/32（鋼 ρ=7,850kg/m³）をモータ軸に換算、加速トルク Ta = (JL+JM)·ω / ta、加速時 = Ta + TL。<br>
+  <b>前提と限界</b>：カップリング・減速機の慣性、予圧トルク、垂直軸の減速時（下降）の条件は入っていません。
+  実効トルクはサイクルが決まってから確認してください。初期値のモータは 400W クラスの例です（メーカーの値に入れ替えて使う）。</div>`;
+  document.querySelectorAll("#m_dir button").forEach(b => b.onclick = () => {
+    document.querySelectorAll("#m_dir button").forEach(x => x.classList.toggle("on", x === b)); CALC.motor();
+  });
+};
+CALC.motor = () => {
+  const vert = document.querySelector("#m_dir .on").dataset.v === "v";
+  const m = num("m_m"), L = num("m_l") / 1000, d = num("m_d") / 1000, len = num("m_len") / 1000, eta = num("m_eta"), i = num("m_i") || 1;
+  const F = (vert ? m * G : num("m_mu") * m * G) + num("m_fe");
+  const TL = F * L / (2 * Math.PI * eta) / i;
+  const Jscrew = Math.PI * 7850 * len * Math.pow(d, 4) / 32;
+  const Jload = (m * Math.pow(L / (2 * Math.PI), 2) + Jscrew) / (i * i);
+  const Jm = num("m_jm") * 1e-4;
+  const N = num("m_v") / 1000 / L * 60 * i; // モータ回転数
+  const w = 2 * Math.PI * N / 60;
+  const Ta = (Jload + Jm) * w / num("m_ta");
+  const Tacc = Ta + TL;
+  const ratio = Jload / Jm;
+  const c = (ok, warn) => ok ? "ok" : warn ? "warn" : "ng";
+  $("m_out").innerHTML = `
+    <div class="note">加速時に必要なトルク</div><div class="big">${fmt(Tacc, 2)} N·m</div>
+    <table>
+      <tr><td>モータ回転数</td><td class="v ${c(N <= num("m_nr"), false)}">${fmt(N, 0)} min⁻¹</td></tr>
+      <tr><td>負荷トルク TL（一定速）</td><td class="v ${c(TL <= num("m_tr") * 0.8, TL <= num("m_tr"))}">${fmt(TL, 3)} N·m</td></tr>
+      <tr><td>加速トルク Ta</td><td class="v">${fmt(Ta, 3)} N·m</td></tr>
+      <tr><td>加速時の合計 ÷ 最大トルク</td><td class="v ${c(Tacc <= num("m_tp") * 0.8, Tacc <= num("m_tp"))}">${fmt(Tacc / num("m_tp") * 100, 0)} %</td></tr>
+      <tr><td>負荷慣性 JL（モータ軸換算）</td><td class="v">${fmt(Jload * 1e4, 3)} ×10⁻⁴ kg·m²</td></tr>
+      <tr><td>　うちボールねじ</td><td class="v">${fmt(Jscrew / (i * i) * 1e4, 3)} ×10⁻⁴</td></tr>
+      <tr><td>慣性モーメント比 JL/JM</td><td class="v ${c(ratio <= num("m_jr"), ratio <= num("m_jr") * 1.5)}">${fmt(ratio, 1)} 倍</td></tr>
+      <tr><td>軸方向の力 F</td><td class="v">${fmt(F, 1)} N</td></tr>
+    </table>
+    <div class="note">緑＝余裕あり、橙＝ぎりぎり（80〜100%）、赤＝超えている</div>`;
+};
+
+render();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
