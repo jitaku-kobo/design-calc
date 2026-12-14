@@ -78,6 +78,8 @@ const TOOLS = [
   { key: "bearing", ic: "◎", name: "軸受寿命", sub: "基本定格寿命 L10・時間寿命" },
   { key: "cyl", ic: "▭", name: "エアシリンダ", sub: "搬送重量で OK/NG・推力・空気消費量" },
   { key: "motor", ic: "⚙", name: "モータ容量（ボールねじ）", sub: "必要トルク・回転数・慣性モーメント比" },
+  { key: "scr", ic: "⌀", name: "ボルト穴・座ぐり・座金", sub: "呼びを選ぶと穴径・座ぐり・座金・下穴が出る" },
+  { key: "alu", ic: "▤", name: "アルミ材の早見", sub: "A1050・A2017・A5052・A6061・A7075 など" },
   { key: "surf", ic: "◆", name: "表面処理の早見", sub: "めっき・黒染め・アルマイトなど 外観と機能" },
 ];
 
@@ -251,7 +253,7 @@ CALC.bolt = () => {
 // ===== ボルト長さ・かかりしろ・底付き（めねじ側＝止まり穴） =====
 const WASHER = { // [平座金 厚さ, ばね座金 厚さ] mm（目安。使う座金の値に直して使う）
   M3: [0.5, 0.7], M4: [0.8, 1.0], M5: [1.0, 1.3], M6: [1.6, 1.5], M8: [1.6, 2.0], M10: [2.0, 2.5],
-  M12: [2.5, 3.0], M16: [3.0, 4.0], M20: [3.0, 5.0], M24: [4.0, 6.0], M30: [4.0, 7.5],
+  M12: [2.5, 3.0], M16: [3.0, 4.0], M20: [3.0, 5.1], M24: [4.0, 5.9], M30: [4.0, 7.5],
 };
 const STD_LEN = [4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 90, 100, 110, 120, 130, 140, 150, 160, 180, 200];
 const ENGAGE = [["1.0", "鋼（S45C・SS400 など） 1.0d"], ["1.5", "鋳鉄（FC） 1.5d"], ["2.0", "アルミ合金 2.0d"], ["2.5", "樹脂・やわらかいアルミ 2.5d"]];
@@ -494,46 +496,46 @@ CALC.cyl = () => {
 // 評価は 1〜3（3 が高い／良い）。cost は 1 が安い。
 const SURF = [
   { n: "黒染め（四三酸化鉄皮膜）", base: ["鉄"], sw: "#2b2b2b", look: "黒・つや消し〜半光沢", film: "約 1 µm", dim: "ほぼ変わらない", hard: "素地のまま",
-    rust: 1, wear: 1, cost: 1, use: ["外観", "寸法精度"], fn: "薄い黒い酸化皮膜。寸法がほぼ変わらないので、はめあい部や精密な治具に使いやすい。光の反射を抑えられる",
+    rust: 1, wear: 1, cost: 1, prec: 3, precN: "ほぼ 0。研削・リーマ仕上げの後に処理してもはめあいが変わらない", use: ["外観", "寸法精度"], fn: "薄い黒い酸化皮膜。寸法がほぼ変わらないので、はめあい部や精密な治具に使いやすい。光の反射を抑えられる",
     app: "治具、工具、ゲージ、機械内部の小物", caut: "防錆力は低く、油が切れると錆びる（防錆油を前提にする）。素材や熱処理で色むらが出る" },
   { n: "電気亜鉛めっき（三価クロメート）", base: ["鉄"], sw: "linear-gradient(135deg,#c9d1d8,#e6ebef)", look: "光沢（銀白）／有色（虹色）／黒 から選ぶ", film: "5〜13 µm", dim: "膜厚分増える（角は厚く、穴の奥は薄い）", hard: "やわらかい",
-    rust: 2, wear: 1, cost: 1, use: ["防錆", "外観"], fn: "亜鉛が先に腐食して鉄を守る（犠牲防食）。安く量産向き。クロメートの種類で色と防錆力が変わる（一般に 黒・有色 ＞ 光沢）",
+    rust: 2, wear: 1, cost: 1, prec: 1, precN: "膜厚のばらつきが大きい（角・端が厚く、穴の奥・すき間は薄い）。はめあい部・ねじ部は余裕を見るかマスキング", use: ["防錆", "外観"], fn: "亜鉛が先に腐食して鉄を守る（犠牲防食）。安く量産向き。クロメートの種類で色と防錆力が変わる（一般に 黒・有色 ＞ 光沢）",
     app: "板金部品、ブラケット、カバー、一般の締結部品", caut: "高強度鋼（強度区分 10.9 以上のボルトやばねなど）は水素脆化に注意し、ベーキングを指定する。六価クロメートは RoHS で使えないので三価を指定する。高温（約 70℃ 以上）で防錆力が落ちる" },
   { n: "無電解ニッケルめっき", base: ["鉄", "ステンレス", "アルミ", "銅"], sw: "linear-gradient(135deg,#bfb8a8,#e2ddd0)", look: "銀白でやや黄みがある・半光沢", film: "3〜10 µm が一般的", dim: "膜厚分増える（穴の中や角も均一）", hard: "Hv500〜600（熱処理で Hv900 前後）",
-    rust: 2, wear: 2, cost: 2, use: ["防錆", "耐摩耗", "寸法精度", "導電"], fn: "電気を使わないので形に関係なく膜厚がそろい、寸法を管理しやすい。硬くて耐食性も中程度。いろいろな素材に付けられる",
+    rust: 2, wear: 2, cost: 2, prec: 2, precN: "膜厚分は増えるが、形に関係なく均一（ばらつきは膜厚の ±10% 程度が目安）。めっき後寸法で公差を決めれば精密部品にも使える", use: ["防錆", "耐摩耗", "寸法精度", "導電"], fn: "電気を使わないので形に関係なく膜厚がそろい、寸法を管理しやすい。硬くて耐食性も中程度。いろいろな素材に付けられる",
     app: "精密部品の防錆、摺動部、アルミ部品の表面硬化、金型部品", caut: "めっきの分だけ寸法が増えるので、はめあい部はめっき後の寸法で公差を決める。ピンホールがあると素地が錆びることがある。価格は亜鉛めっきより高い" },
   { n: "硬質クロムめっき", base: ["鉄", "ステンレス", "銅"], sw: "linear-gradient(135deg,#a9b4bf,#f1f4f7 60%,#b8c2cc)", look: "銀白・光沢（研磨仕上げで鏡面）", film: "5〜50 µm 以上（用途で指定）", dim: "膜厚分増える。厚付けして研磨で寸法を出すことが多い", hard: "Hv750〜1000",
-    rust: 2, wear: 3, cost: 3, use: ["耐摩耗", "外観"], fn: "硬く、すべりがよく、摩耗に強い。焼き付きにくい",
+    rust: 2, wear: 3, cost: 3, prec: 1, precN: "めっきのままだと膜厚がばらつく（角が厚い）。精度が要る所は厚付け → 研磨で仕上げる前提（研磨すれば µm 単位まで出せる）", use: ["耐摩耗", "外観"], fn: "硬く、すべりがよく、摩耗に強い。焼き付きにくい",
     app: "シャフト、シリンダのピストンロッド、ロール、金型", caut: "六価クロムを使う処理で、環境規制の対象。細かいクラックがあり、薄いと防錆力は高くない。複雑な形や穴の内側には付きにくい" },
   { n: "軟窒化（ガス・塩浴）", base: ["鉄", "ステンレス"], sw: "#4a4d52", look: "灰〜黒（後処理で黒くすることが多い）", film: "化合物層 10〜20 µm（内部に拡散層）", dim: "わずか（数 µm）", hard: "Hv500〜1000 以上（鋼種で大きく変わる）",
-    rust: 2, wear: 3, cost: 2, use: ["耐摩耗", "寸法精度", "防錆"], fn: "表面に窒素をしみこませて硬くする熱処理。めっきのようにはがれず、ひずみが小さい。疲労強度も上がる",
+    rust: 2, wear: 3, cost: 2, prec: 2, precN: "膜の増えは数 µm と小さいが、処理温度（約 570℃）による熱ひずみ・反りが出ることがある。細長い部品は注意", use: ["耐摩耗", "寸法精度", "防錆"], fn: "表面に窒素をしみこませて硬くする熱処理。めっきのようにはがれず、ひずみが小さい。疲労強度も上がる",
     app: "歯車、シャフト、カム、金型、摺動部品", caut: "処理温度（約 570℃ 前後）で焼入れ材の硬さが下がることがある。ステンレスは耐食性が下がる場合がある。鋼種で硬さが大きく変わる" },
   { n: "リン酸塩皮膜（パーカー処理）", base: ["鉄"], sw: "#6b6e70", look: "灰〜黒灰・つや消し", film: "数 µm", dim: "ほぼ変わらない〜わずか", hard: "やわらかい",
-    rust: 1, wear: 1, cost: 1, use: ["防錆"], fn: "塗装の下地にして密着と防錆を上げる。油をしみこませて潤滑・なじみにも使う",
+    rust: 1, wear: 1, cost: 1, prec: 2, precN: "数 µm 増える。精密なはめあい部には向かない", use: ["防錆"], fn: "塗装の下地にして密着と防錆を上げる。油をしみこませて潤滑・なじみにも使う",
     app: "塗装の下地、冷間鍛造の潤滑、ボルト・ナット", caut: "単体では防錆力が低い（油や塗装と組み合わせる）" },
   { n: "溶融亜鉛めっき（どぶ漬け）", base: ["鉄"], sw: "linear-gradient(135deg,#9aa3a8,#c7cdd0)", look: "灰色・まだら模様（スパングル）", film: "50〜100 µm 以上", dim: "大きく増える（ねじ部は対策が要る）", hard: "やわらかい",
-    rust: 3, wear: 1, cost: 2, use: ["防錆"], fn: "厚い亜鉛で長期間錆びない。屋外で塗装なしで使える",
+    rust: 3, wear: 1, cost: 2, prec: 1, precN: "数十〜100 µm 以上増え、垂れ・たまりも出る。精度を求める部品には使えない", use: ["防錆"], fn: "厚い亜鉛で長期間錆びない。屋外で塗装なしで使える",
     app: "屋外の架台、手すり、構造物、ボルト（溶融亜鉛めっき用）", caut: "精密部品には使えない。熱でひずむことがある。めっき槽に入る大きさの制限がある" },
   { n: "塗装（焼付・粉体）", base: ["鉄", "ステンレス", "アルミ"], sw: "linear-gradient(135deg,#3c6e9e,#e8e3d3 50%,#9bb07a)", look: "色・つやを自由に選べる", film: "20〜100 µm（粉体塗装は厚め）", dim: "大きく増える（はめあい部はマスキング）", hard: "やわらかい（傷が付く）",
-    rust: 2, wear: 1, cost: 2, use: ["外観", "防錆", "絶縁"], fn: "色で見た目や識別（安全色など）を決められる。下地処理と組み合わせて防錆する",
+    rust: 2, wear: 1, cost: 2, prec: 1, precN: "数十 µm 以上でばらつきも大きい。はめあい・ねじ・基準面はマスキングが前提", use: ["外観", "防錆", "絶縁"], fn: "色で見た目や識別（安全色など）を決められる。下地処理と組み合わせて防錆する",
     app: "カバー、フレーム、装置の外装、筐体", caut: "傷や欠けから錆びる。アース（導通）を取る所はマスキングが要る。ねじ穴は塗料が入らないように指示する" },
   { n: "アルマイト（白・自然色）", base: ["アルミ"], sw: "linear-gradient(135deg,#c8ccd0,#e9ecee)", look: "素地の色に近いシルバー・つや消し（下地で変わる）", film: "5〜15 µm（一般は約 10 µm）", dim: "膜厚の約半分が外側に増える", hard: "Hv200〜400 程度",
-    rust: 2, wear: 2, cost: 1, use: ["防錆", "外観", "絶縁"], fn: "アルミを酸化させた皮膜。腐食と傷に強くなり、電気を通さなくなる",
+    rust: 2, wear: 2, cost: 1, prec: 2, precN: "膜厚の約半分が外側に増える（10 µm なら寸法は片側約 5 µm 増）。ばらつきは数 µm。H7 などのはめあい穴は処理後寸法で指示するかマスキング", use: ["防錆", "外観", "絶縁"], fn: "アルミを酸化させた皮膜。腐食と傷に強くなり、電気を通さなくなる",
     app: "アルミの一般部品、カバー、プレート、治具", caut: "絶縁皮膜なので、アースを取る所や導通が必要な所はマスキングする。鋳物（ADC など）や銅を多く含む合金はきれいに付かない。熱で細かい割れが入る" },
   { n: "黒アルマイト（カラーアルマイト）", base: ["アルミ"], sw: "#1e1e22", look: "黒（ほかに赤・青・金など）", film: "5〜15 µm", dim: "膜厚の約半分が外側に増える", hard: "Hv200〜400 程度",
-    rust: 2, wear: 2, cost: 1, use: ["外観", "防錆", "絶縁"], fn: "アルマイトを染色したもの。反射を抑える・高級感を出す",
+    rust: 2, wear: 2, cost: 1, prec: 2, precN: "白アルマイトと同じ（膜厚の約半分が外側に増える）", use: ["外観", "防錆", "絶縁"], fn: "アルマイトを染色したもの。反射を抑える・高級感を出す",
     app: "カメラ・センサ周り、装置の外観部品、操作パネル", caut: "屋外や紫外線で色があせる。ロットや合金で色むらが出る。絶縁なのは白アルマイトと同じ" },
   { n: "硬質アルマイト", base: ["アルミ"], sw: "#5a5650", look: "灰〜暗灰・黒褐色（合金と膜厚で変わる）", film: "20〜50 µm", dim: "膜厚の約半分が外側に増える", hard: "Hv350〜500 程度",
-    rust: 3, wear: 3, cost: 2, use: ["耐摩耗", "防錆", "絶縁"], fn: "厚くて硬いアルマイト。アルミのままでは摩耗する摺動部に使える",
+    rust: 3, wear: 3, cost: 2, prec: 1, precN: "膜が厚く（20〜50 µm）、片側 10〜25 µm 程度増える。ばらつきも大きめ。精密部は処理後に仕上げるか、処理代を見込んで前加工する", use: ["耐摩耗", "防錆", "絶縁"], fn: "厚くて硬いアルマイト。アルミのままでは摩耗する摺動部に使える",
     app: "アルミの摺動部、ガイド、シリンダ部品、ロボットハンドのツメ", caut: "色は選べない（合金で決まる）。角が欠けやすいので角に R や面取りを付ける。鋳物は不向き" },
   { n: "化成処理（三価クロム化成など）", base: ["アルミ"], sw: "linear-gradient(135deg,#d9d6c4,#eeeadc)", look: "無色〜淡い黄・虹色（ほぼ素地）", film: "1 µm 未満", dim: "ほぼ変わらない", hard: "素地のまま",
-    rust: 1, wear: 1, cost: 1, use: ["防錆", "導電", "寸法精度"], fn: "薄い皮膜で軽く防食し、電気は通る（アルマイトとの大きな違い）。塗装の下地にも使う",
+    rust: 1, wear: 1, cost: 1, prec: 3, precN: "ほぼ 0。寸法精度を気にせず使える", use: ["防錆", "導電", "寸法精度"], fn: "薄い皮膜で軽く防食し、電気は通る（アルマイトとの大きな違い）。塗装の下地にも使う",
     app: "アース・電気が流れる部品、電子機器のシャーシ、塗装の下地", caut: "防錆力と耐摩耗性は低い。傷が付くと効果がなくなる" },
   { n: "不動態化処理・電解研磨", base: ["ステンレス"], sw: "linear-gradient(135deg,#b7bec4,#f5f7f9 55%,#c2c9cf)", look: "素地のまま（電解研磨は光沢が出る）", film: "皮膜はごく薄い（電解研磨は表面を数 µm 削る）", dim: "ほぼ変わらない（電解研磨はわずかに減る）", hard: "素地のまま",
-    rust: 2, wear: 1, cost: 2, use: ["防錆", "外観", "寸法精度"], fn: "表面の鉄粉や汚れを取り、ステンレス本来の耐食性を戻す。電解研磨は表面がなめらかになり、汚れが付きにくい",
+    rust: 2, wear: 1, cost: 2, prec: 3, precN: "不動態化はほぼ 0。電解研磨はわずかに削れる（数 µm）ので、精密部は削れ代に注意", use: ["防錆", "外観", "寸法精度"], fn: "表面の鉄粉や汚れを取り、ステンレス本来の耐食性を戻す。電解研磨は表面がなめらかになり、汚れが付きにくい",
     app: "食品・医薬品の装置、クリーン環境の部品、溶接後の処理", caut: "めっきのように硬くはならない。溶接焼けは先に除去する" },
   { n: "錫めっき・銀めっき", base: ["銅", "鉄"], sw: "linear-gradient(135deg,#d6d6d0,#f2f2ec)", look: "銀白（錫はつや消しも選べる）", film: "1〜10 µm 程度", dim: "膜厚分増える", hard: "やわらかい",
-    rust: 2, wear: 1, cost: 2, use: ["導電", "防錆"], fn: "接触抵抗を下げ、はんだ付けしやすくする。銅の変色を防ぐ",
+    rust: 2, wear: 1, cost: 2, prec: 2, precN: "膜厚分は増える（数 µm）。端子の差し込み寸法などは膜厚込みで考える", use: ["導電", "防錆"], fn: "接触抵抗を下げ、はんだ付けしやすくする。銅の変色を防ぐ",
     app: "端子、バスバー、電気接点", caut: "銀は硫化して黒く変色する。錫は条件によってウィスカ（ひげ状の結晶）が出る" },
 ];
 const SURF_BASE = ["鉄", "ステンレス", "アルミ", "銅"];
@@ -548,7 +550,7 @@ PAGES.surf = () => {
     <input type="hidden" id="s_use" value=""><div class="seg chips" id="s_useg">${["すべて", ...SURF_USE].map(b => `<button data-v="${b === "すべて" ? "" : b}">${b}</button>`).join("")}</div>
   </div>
   <div id="s_out"></div>
-  <div class="card note"><b>見方</b>：防錆・耐摩耗は ●●● が強い、安さは ●●● が安い（3段階の相対評価）。<br>
+  <div class="card note"><b>見方</b>：防錆・耐摩耗は ●●● が強い、精度は ●●● が寸法を保ちやすい（膜の増えが小さく均一）、安さは ●●● が安い（3段階の相対評価）。<br><b>硬さと耐摩耗の違い</b>：硬さは「押し込みへの強さ」で、皮膜そのものの性質。耐摩耗は「こすれて減りにくいか」で、相手材・潤滑・面圧・すべりやすさ・皮膜の厚さと密着・下地の硬さでも変わる。硬くても薄い皮膜をやわらかい下地に付けると、荷重で下地がへこんで皮膜が割れる（卵の殻のような状態）。<br>
   <b>前提と限界</b>：一般的な目安を Claude がまとめたもので、メーカー資料・JIS とはまだ照合していません。
   膜厚・硬さ・色は、処理業者・素材（鋼種・合金）・処理条件で変わります。図面に指示するときは、処理業者に膜厚・色・マスキング範囲を確認してください。</div>`;
   [["s_bseg", "s_base"], ["s_useg", "s_use"]].forEach(([seg, inp]) =>
@@ -562,18 +564,149 @@ CALC.surf = () => {
   <details class="card"><summary style="display:flex;gap:10px;align-items:center;cursor:pointer;list-style:none">
     <span style="width:34px;height:34px;border-radius:6px;flex:none;border:1px solid #bbb;background:${s.sw}"></span>
     <span style="flex:1"><b>${s.n}</b><br><span class="note">${s.look}</span></span>
-    <span class="note" style="text-align:right;white-space:nowrap">防錆 ${stars(s.rust)}<br>耐摩耗 ${stars(s.wear)}<br>安さ ${stars(s.cost, true)}</span>
+    <span class="note" style="text-align:right;white-space:nowrap">防錆 ${stars(s.rust)}<br>耐摩耗 ${stars(s.wear)}<br>精度 ${stars(s.prec)}<br>安さ ${stars(s.cost, true)}</span>
   </summary>
   <table style="margin-top:8px">
     <tr><td style="width:84px">素材</td><td>${s.base.join("・")}</td></tr>
     <tr><td>機能</td><td>${s.fn}</td></tr>
     <tr><td>膜厚</td><td>${s.film}</td></tr>
     <tr><td>寸法変化</td><td>${s.dim}</td></tr>
+    <tr><td>精度</td><td>${s.precN}</td></tr>
     <tr><td>硬さ</td><td>${s.hard}</td></tr>
     <tr><td>主な用途</td><td>${s.app}</td></tr>
     <tr><td class="warn">注意</td><td>${s.caut}</td></tr>
   </table></details>`).join("");
 };
+
+// ===== アルミ材の早見（代表値。JIS の規格値ではない） =====
+// 評価は 1〜3（3 が良い）
+const ALU = [
+  { n: "A1050", nick: "純アルミ", temper: "H24", ts: 125, ys: 105, hb: 35, rho: 2.71, mach: 1, weld: 3, corr: 3, ano: 3, cost: 3,
+    pt: "やわらかく、熱と電気をよく通す。加工しやすい（曲げ・絞り）", use: "導電部品、放熱板、反射板、銘板、絞り加工品",
+    caut: "強度が低い。削ると粘ってむしれやすく、きれいな切削面が出にくい" },
+  { n: "A2017", nick: "ジュラルミン", temper: "T4", ts: 425, ys: 275, hb: 105, rho: 2.79, mach: 3, weld: 1, corr: 1, ano: 1, cost: 2,
+    pt: "強くて削りやすい。機械部品・治具の定番。鋼の軟鋼（SS400）並みの強度", use: "機械部品、治具、ブロック材、ピン・軸、ロボットハンド部品",
+    caut: "銅を含むので錆びやすい（白い粉が出る）。アルマイトは色が悪く膜も弱い（無電解ニッケルや化成処理を選ぶことが多い）。溶接できない" },
+  { n: "A2024", nick: "超ジュラルミン", temper: "T3/T4", ts: 470, ys: 325, hb: 120, rho: 2.78, mach: 3, weld: 1, corr: 1, ano: 1, cost: 1,
+    pt: "2017 より強い。疲労に強い", use: "航空機の構造部品、高強度の機械部品",
+    caut: "2017 と同じく錆びやすく、アルマイト・溶接に不向き。2017 より入手しにくい" },
+  { n: "A5052", nick: "（板金の定番）", temper: "H32/H34", ts: 250, ys: 205, hb: 65, rho: 2.68, mach: 2, weld: 3, corr: 3, ano: 3, cost: 3,
+    pt: "耐食性がよく、曲げやすい。板材として最も一般的。中程度の強度", use: "板金部品、カバー、パネル、ブラケット、タンク",
+    caut: "削ると粘ってバリが出やすい。厚板を片側だけ大きく削ると反りやすい（内部応力）。熱処理で強くはできない" },
+  { n: "A5083", nick: "（大型プレート）", temper: "O/H112", ts: 290, ys: 145, hb: 75, rho: 2.66, mach: 2, weld: 3, corr: 3, ano: 2, cost: 2,
+    pt: "熱処理なしのアルミで最も強い部類。耐食性・溶接性がよい。厚板が手に入りやすい", use: "治具ベース、大型プレート、真空チャンバ、船舶、溶接構造",
+    caut: "削ると粘る。アルマイトはやや色むらが出る" },
+  { n: "A6061", nick: "（構造用）", temper: "T6", ts: 310, ys: 275, hb: 95, rho: 2.70, mach: 2, weld: 2, corr: 2, ano: 3, cost: 2,
+    pt: "強度・耐食性・溶接性・アルマイトのバランスがよい", use: "構造部品、フレーム、ブロック材、溶接構造",
+    caut: "溶接すると熱で溶接部の強度が大きく下がる。強度は 2017 より低い" },
+  { n: "A6063", nick: "（押出形材）", temper: "T5", ts: 185, ys: 145, hb: 60, rho: 2.69, mach: 2, weld: 2, corr: 3, ano: 3, cost: 3,
+    pt: "押出しやすく表面がきれい。アルマイトの見た目がよい", use: "アルミフレーム、建材（サッシ）、ヒートシンク",
+    caut: "強度は低め。部品として削り出すより、形材として使う材料" },
+  { n: "A7075", nick: "超々ジュラルミン", temper: "T6/T651", ts: 570, ys: 505, hb: 150, rho: 2.80, mach: 3, weld: 1, corr: 1, ano: 2, cost: 1,
+    pt: "アルミで最も強い部類（軟鋼を上回り、一部の鋼に近い）。削りやすい", use: "高強度部品、ロボットアーム、航空機部品、スポーツ用品、試作金型",
+    caut: "高価。溶接できない。応力腐食割れに注意（引張応力がかかった状態で腐食環境に置かない）。耐食性はよくないので表面処理を前提にする" },
+];
+PAGES.alu = () => {
+  const th = "padding:6px 6px;white-space:nowrap;border-bottom:1px solid #ddd";
+  $("app").innerHTML = `
+  <div class="card"><h2>強さの比較（代表値）</h2>
+    <div style="overflow-x:auto"><table>
+      <tr><th style="${th}">材種</th><th style="${th}">質別</th><th style="${th}">引張強さ</th><th style="${th}">耐力</th><th style="${th}">硬さ HB</th><th style="${th}">比重</th></tr>
+      ${ALU.map(a => `<tr><td><b>${a.n}</b></td><td>${a.temper}</td><td class="v">${a.ts}</td><td class="v">${a.ys}</td><td class="v">${a.hb}</td><td class="v">${a.rho}</td></tr>`).join("")}
+    </table></div>
+    <div class="note">単位：MPa（N/mm²）。参考：SS400 は引張 400 以上・降伏 245 以上（厚さ 16 以下）</div>
+    ${ALU.map(a => `<div style="display:grid;grid-template-columns:62px 1fr;align-items:center;gap:6px;font-size:12px;margin:3px 0">
+      <span>${a.n}</span><div class="bar" style="margin:0;height:14px"><div style="left:0;width:${a.ts / 6}%;background:#9bb3c9"></div><div style="left:0;width:${a.ys / 6}%;background:#2b5d3a"></div></div></div>`).join("")}
+    <div class="note">濃い緑＝耐力、薄い青＝引張強さ</div>
+  </div>
+  <div id="a_out"></div>
+  <div class="card note"><b>全部に共通</b>：ヤング率は約 70 GPa（鋼の約 1/3）で、材種を変えてもほぼ同じです。
+  強い材種に変えても<b>たわみは減りません</b>（たわみを減らすには断面を大きくする）。線膨張係数は約 23×10⁻⁶/K で、鋼の約 2 倍です。<br>
+  <b>前提と限界</b>：数値はよく使われる質別での代表値（目安）で、JIS の規格値（最小値）ではなく、まだ照合していません。
+  板厚・質別・メーカーで変わるので、強度計算はミルシートや JIS の規格値で行ってください。評価（●）は Claude がまとめた相対評価です。</div>`;
+  $("a_out").innerHTML = ALU.map(a => `
+  <details class="card"><summary style="display:flex;gap:10px;align-items:center;cursor:pointer;list-style:none">
+    <span style="flex:1"><b>${a.n}</b> <span class="note">${a.nick}</span><br><span class="note">${a.pt}</span></span>
+    <span class="note" style="text-align:right;white-space:nowrap">切削 ${stars(a.mach)}<br>溶接 ${stars(a.weld)}<br>耐食 ${stars(a.corr)}<br>アルマイト ${stars(a.ano)}<br>安さ ${stars(a.cost)}</span>
+  </summary>
+  <table style="margin-top:8px">
+    <tr><td style="width:84px">代表値</td><td>${a.temper}：引張 ${a.ts} MPa、耐力 ${a.ys} MPa、HB ${a.hb}、比重 ${a.rho}</td></tr>
+    <tr><td>主な用途</td><td>${a.use}</td></tr>
+    <tr><td class="warn">注意</td><td>${a.caut}</td></tr>
+  </table></details>`).join("");
+};
+CALC.alu = () => {};
+
+// ===== ねじ寸法表（ボルト穴・座ぐり・座金・下穴）。Claude の知識から入力、規格票とは未照合 =====
+const SCR_SIZES = ["M3", "M4", "M5", "M6", "M8", "M10", "M12", "M16", "M20", "M24", "M30"];
+const SCR = {
+  //       下穴, B1001 穴径[1級,2級,3級], B1001 座ぐり径, CAP 頭[dk,k,二面幅], CAP 座ぐり[穴,径,深さ], 平座金 並形[内,外,厚], 平座金 小形[内,外,厚], ばね座金2号[内,幅,厚,外max]
+  M3:  { tap: 2.5,  hole: [3.2, 3.4, 3.6],  cb: 9,  cap: [5.5, 3, 2.5],  cbc: [3.4, 6.5, 3.3],  fw: [3.2, 7, 0.5],  fws: [3.2, 6, 0.5],  sw: [3.1, 1.1, 0.7, 5.9] },
+  M4:  { tap: 3.3,  hole: [4.3, 4.5, 4.8],  cb: 11, cap: [7, 4, 3],      cbc: [4.5, 8, 4.4],    fw: [4.3, 9, 0.8],  fws: [4.3, 8, 0.5],  sw: [4.1, 1.4, 1.0, 7.6] },
+  M5:  { tap: 4.2,  hole: [5.3, 5.5, 5.8],  cb: 13, cap: [8.5, 5, 4],    cbc: [5.5, 9.5, 5.4],  fw: [5.3, 10, 1],   fws: [5.3, 9, 1],    sw: [5.1, 1.7, 1.3, 9.2] },
+  M6:  { tap: 5.0,  hole: [6.4, 6.6, 7],    cb: 15, cap: [10, 6, 5],     cbc: [6.6, 11, 6.5],   fw: [6.4, 12, 1.6], fws: [6.4, 11, 1.6], sw: [6.1, 2.7, 1.5, 12.2] },
+  M8:  { tap: 6.8,  hole: [8.4, 9, 10],     cb: 20, cap: [13, 8, 6],     cbc: [9, 14, 8.6],     fw: [8.4, 16, 1.6], fws: [8.4, 15, 1.6], sw: [8.2, 3.2, 2.0, 15.4] },
+  M10: { tap: 8.5,  hole: [10.5, 11, 12],   cb: 24, cap: [16, 10, 8],    cbc: [11, 17.5, 10.8], fw: [10.5, 20, 2],  fws: [10.5, 18, 1.6], sw: [10.2, 3.7, 2.5, 18.4] },
+  M12: { tap: 10.2, hole: [13, 13.5, 14.5], cb: 28, cap: [18, 12, 10],   cbc: [14, 20, 13],     fw: [13, 24, 2.5],  fws: [13, 20, 2],    sw: [12.2, 4.2, 3.0, 21.5] },
+  M16: { tap: 14.0, hole: [17, 17.5, 18.5], cb: 33, cap: [24, 16, 14],   cbc: [18, 26, 17.5],   fw: [17, 30, 3],    fws: [17, 28, 2.5],  sw: [16.2, 5.2, 4.0, 28.0] },
+  M20: { tap: 17.5, hole: [21, 22, 24],     cb: 40, cap: [30, 20, 17],   cbc: [22, 32, 21.5],   fw: [21, 37, 3],    fws: [21, 34, 3],    sw: [20.2, 6.1, 5.1, 33.8] },
+  M24: { tap: 21.0, hole: [25, 26, 28],     cb: 48, cap: [36, 24, 19],   cbc: [26, 39, 25.5],   fw: [25, 44, 4],    fws: [25, 39, 4],    sw: [24.5, 7.5, 5.9, 40.3] },
+  M30: { tap: 26.5, hole: [31, 33, 35],     cb: 58, cap: [45, 30, 22],   cbc: [33, 48, 32],     fw: [31, 56, 4],    fws: [31, 50, 4],    sw: [30.5, 9.0, 7.5, 49.9] },
+};
+PAGES.scr = () => {
+  $("app").innerHTML = `
+  <div class="card"><h2>呼びを選ぶ</h2>
+    <input type="hidden" id="t_m" value="M8">
+    <div class="seg chips" id="t_seg">${SCR_SIZES.map(m => `<button data-v="${m}">${m}</button>`).join("")}</div>
+  </div>
+  <div id="t_out"></div>
+  <div class="card"><h2>一覧（横にスクロール）</h2><div id="t_all" style="overflow-x:auto"></div></div>
+  <div class="card note"><b>出典と限界</b>：ボルト穴径・座ぐり径は JIS B 1001、六角穴付きボルトは JIS B 1176、平座金は JIS B 1256（ISO 7089／7092 と同じ系列）、
+  ばね座金は JIS B 1251 2号（一般用）をもとに、<b>Claude が知識から入力したもので、規格票とはまだ照合していません</b>
+  （ばね座金の M8・M10 だけメーカー資料の値と一致を確認）。六角穴付きボルト用の座ぐりは、一般的な部品カタログで使われている参考寸法です。
+  JIS B 1256 には附属書の旧寸法（みがき丸座金など）もあり、外径・厚さが違う製品があります。図面に使う前に規格票・メーカー資料で確かめてください。</div>`;
+  document.querySelectorAll("#t_seg button").forEach(b => b.onclick = () => { $("t_m").value = b.dataset.v; CALC.scr(); saveInputs("scr"); });
+  const th = s => `<th style="padding:5px;white-space:nowrap;border-bottom:1px solid #ddd;font-size:12px">${s}</th>`;
+  $("t_all").innerHTML = `<table style="min-width:900px;font-size:13px">
+    <tr>${["呼び", "下穴", "穴 1級", "穴 2級", "穴 3級", "座ぐり径", "CAP 座ぐり径", "CAP 深さ", "CAP 頭径", "六角レンチ", "平座金 外径×厚", "小形 外径×厚", "ばね座金 外径×厚"].map(th).join("")}</tr>
+    ${SCR_SIZES.map(m => { const s = SCR[m]; return `<tr><td><b>${m}</b></td><td class="v">${s.tap}</td><td class="v">${s.hole[0]}</td><td class="v">${s.hole[1]}</td><td class="v">${s.hole[2]}</td><td class="v">${s.cb}</td>
+      <td class="v">${s.cbc[1]}</td><td class="v">${s.cbc[2]}</td><td class="v">${s.cap[0]}</td><td class="v">${s.cap[2]}</td><td class="v">${s.fw[1]}×${s.fw[2]}</td><td class="v">${s.fws[1]}×${s.fws[2]}</td><td class="v">${s.sw[3]}×${s.sw[2]}</td></tr>`; }).join("")}
+  </table>`;
+};
+CALC.scr = () => {
+  const m = $("t_m").value, s = SCR[m] || SCR.M8;
+  document.querySelectorAll("#t_seg button").forEach(b => b.classList.toggle("on", b.dataset.v === m));
+  const tr = (a, b) => `<tr><td>${a}</td><td class="v">${b}</td></tr>`;
+  $("t_out").innerHTML = `
+  <div class="card"><h2>${m} ボルト穴（JIS B 1001）<span class="tag">未照合</span></h2><table>
+    ${tr("1級（精）", "φ" + s.hole[0])}${tr("2級（中）よく使う", "φ" + s.hole[1])}${tr("3級（粗）", "φ" + s.hole[2])}${tr("座ぐり径（六角ボルト用）", "φ" + s.cb)}${tr("めねじ下穴（並目）", "φ" + s.tap)}
+  </table></div>
+  <div class="card"><h2>${m} 六角穴付きボルト（CAP）<span class="tag">未照合</span></h2>
+    ${svgCb(s, m)}
+    <table>
+    ${tr("通し穴 d'", "φ" + s.cbc[0])}${tr("座ぐり径 D'", "φ" + s.cbc[1])}${tr("座ぐり深さ H'（頭が沈む）", s.cbc[2])}
+    ${tr("頭の径 dk", "φ" + s.cap[0])}${tr("頭の高さ k", s.cap[1])}${tr("六角レンチ（二面幅）", s.cap[2])}
+  </table></div>
+  <div class="card"><h2>${m} 座金<span class="tag">未照合</span></h2><table>
+    <tr><th></th><th>内径</th><th>外径</th><th>厚さ</th></tr>
+    <tr><td>平座金 並形</td><td class="v">${s.fw[0]}</td><td class="v">${s.fw[1]}</td><td class="v">${s.fw[2]}</td></tr>
+    <tr><td>平座金 小形</td><td class="v">${s.fws[0]}</td><td class="v">${s.fws[1]}</td><td class="v">${s.fws[2]}</td></tr>
+    <tr><td>ばね座金 2号</td><td class="v">${s.sw[0]}</td><td class="v">${s.sw[3]} 以下</td><td class="v">${s.sw[2]}</td></tr>
+  </table><div class="note">ばね座金の断面の幅 ${s.sw[1]} mm。座金を入れるときは、座ぐり径が座金の外径より大きいか確かめる（CAP 用の座ぐり φ${s.cbc[1]} に対して、平座金 並形 φ${s.fw[1]}${s.fw[1] > s.cbc[1] ? ' <b class="ng">→ 入らない</b>' : ""}）</div></div>`;
+};
+function svgCb(s, m) { // 座ぐりの断面図（寸法比）
+  const [d1, D, H] = s.cbc, sc = 120 / (D * 1.8), W = 300, cx = 150, top = 20, plate = H * 2.2;
+  const x = v => cx + v * sc;
+  return `<svg viewBox="0 0 ${W} ${top + plate * sc + 22}" style="width:100%;background:#fafbf9;border-radius:8px">
+    <rect x="${x(-D * 0.9)}" y="${top}" width="${D * 1.8 * sc}" height="${plate * sc}" fill="#c9d3dc" stroke="#7a8794"/>
+    <rect x="${x(-D / 2)}" y="${top}" width="${D * sc}" height="${H * sc}" fill="#fff"/>
+    <rect x="${x(-d1 / 2)}" y="${top}" width="${d1 * sc}" height="${plate * sc}" fill="#fff"/>
+    <rect x="${x(-s.cap[0] / 2)}" y="${top + (H - s.cap[1]) * sc}" width="${s.cap[0] * sc}" height="${s.cap[1] * sc}" fill="#3d4a57" opacity=".85"/>
+    <rect x="${x(-parseFloat(m.slice(1)) / 2)}" y="${top + H * sc}" width="${parseFloat(m.slice(1)) * sc}" height="${(plate - H) * sc}" fill="#3d4a57" opacity=".85"/>
+    <text x="${cx}" y="${top - 6}" font-size="11" text-anchor="middle" fill="#2b5d3a">座ぐり φ${D} 深さ ${H}</text>
+    <text x="${cx}" y="${top + plate * sc + 15}" font-size="11" text-anchor="middle" fill="#2b5d3a">通し穴 φ${d1}</text>
+  </svg>`;
+}
 
 // ===== モータ容量（ボールねじ駆動） =====
 PAGES.motor = () => {
