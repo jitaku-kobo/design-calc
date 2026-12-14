@@ -19,6 +19,15 @@
   .menu button { text-align:left; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; font-size:16px; display:flex; gap:12px; align-items:center; }
   .menu .ic { font-size:26px; width:36px; text-align:center; }
   .menu small { display:block; color:var(--sub); font-size:13px; margin-top:2px; }
+  .grp { background:var(--card); border:1px solid var(--line); border-radius:14px; margin-bottom:10px; overflow:hidden; }
+  .grp > summary { list-style:none; cursor:pointer; padding:14px 16px; display:flex; gap:12px; align-items:center; font-size:17px; font-weight:700; color:var(--main); }
+  .grp > summary::-webkit-details-marker { display:none; }
+  .grp > summary .ic { font-size:24px; width:32px; text-align:center; }
+  .grp > summary small { display:block; color:var(--sub); font-size:12px; font-weight:400; margin-top:2px; }
+  .grp > summary .arr { margin-left:auto; color:var(--sub); transition:transform .2s; }
+  .grp[open] > summary .arr { transform:rotate(90deg); }
+  .grp .menu { padding:0 10px 10px; gap:8px; }
+  .grp .menu button { padding:11px 12px; font-size:15px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
   .card h2 { font-size:15px; margin:0 0 10px; color:var(--main); }
   label.row { display:grid; grid-template-columns: 1fr 130px; align-items:center; gap:8px; margin:8px 0; font-size:14px; }
@@ -71,17 +80,22 @@ function sel(label, id, opts, unit = "") {
   return `<label class="row"><span>${label} <span class="u">${unit}</span></span><select id="${id}">${opts.map(o => Array.isArray(o) ? `<option value="${o[0]}">${o[1]}</option>` : `<option>${o}</option>`).join("")}</select></label>`;
 }
 
+const GROUPS = [
+  { key: "screw", ic: "🔩", name: "ボルト・ねじ" },
+  { key: "calc", ic: "∑", name: "計算" },
+  { key: "mat", ic: "▤", name: "材料・表面処理" },
+];
 const TOOLS = [
-  { key: "fit", ic: "⊙", name: "はめあい公差", sub: "穴・軸の寸法許容差とすきま／しめしろ" },
-  { key: "bolt", ic: "🔩", name: "ボルト締付", sub: "締付トルク ⇄ 軸力、強度区分ごとの目安" },
-  { key: "blen", ic: "↧", name: "ボルト長さ・かかり", sub: "かかりしろ・底付き・使える長さ" },
-  { key: "hole", ic: "⌀", name: "ねじ穴・座金", sub: "通し穴・座ぐり・皿穴・タップ下穴・座金" },
-  { key: "bearing", ic: "◎", name: "軸受寿命", sub: "基本定格寿命 L10・時間寿命" },
-  { key: "cyl", ic: "▭", name: "エアシリンダ", sub: "搬送重量で OK/NG・推力・空気消費量" },
-  { key: "motor", ic: "⚙", name: "モータ容量（ボールねじ）", sub: "必要トルク・回転数・慣性モーメント比" },
-  { key: "alu", ic: "▤", name: "アルミ材の早見", sub: "A1050・A2017・A5052・A6061・A7075 など" },
-  { key: "clear", ic: "▢", name: "透明材の早見", sub: "アクリル・ポリカ・塩ビ・PET の違いと選び方" },
-  { key: "surf", ic: "◆", name: "表面処理の早見", sub: "めっき・黒染め・アルマイトなど 外観と機能" },
+  { g: "calc", key: "fit", ic: "⊙", name: "はめあい公差", sub: "穴・軸の寸法許容差とすきま／しめしろ" },
+  { g: "screw", key: "bolt", ic: "🔩", name: "ボルト締付", sub: "締付トルク ⇄ 軸力、強度区分ごとの目安" },
+  { g: "screw", key: "blen", ic: "↧", name: "ボルト長さ・かかり", sub: "かかりしろ・底付き・使える長さ" },
+  { g: "screw", key: "hole", ic: "⌀", name: "ねじ穴・座金", sub: "通し穴・座ぐり・皿穴・タップ下穴・座金" },
+  { g: "calc", key: "bearing", ic: "◎", name: "軸受寿命", sub: "基本定格寿命 L10・時間寿命" },
+  { g: "calc", key: "cyl", ic: "▭", name: "エアシリンダ", sub: "搬送重量で OK/NG・推力・空気消費量" },
+  { g: "calc", key: "motor", ic: "⚙", name: "モータ容量（ボールねじ）", sub: "必要トルク・回転数・慣性モーメント比" },
+  { g: "mat", key: "alu", ic: "▤", name: "アルミ材の早見", sub: "A1050・A2017・A5052・A6061・A7075 など" },
+  { g: "mat", key: "clear", ic: "▢", name: "透明材の早見", sub: "アクリル・ポリカ・塩ビ・PET の違いと選び方" },
+  { g: "mat", key: "surf", ic: "◆", name: "表面処理の早見", sub: "めっき・黒染め・アルマイトなど 外観と機能" },
 ];
 
 function go(key) {
@@ -95,9 +109,15 @@ function render() {
   $("title").textContent = t ? t.name : "設計計算ポケット";
   window.scrollTo(0, 0);
   if (!t) {
-    $("app").innerHTML = `<div class="menu">${TOOLS.map(t =>
-      `<button onclick="go('${t.key}')"><span class="ic">${t.ic}</span><span>${t.name}<small>${t.sub}</small></span></button>`).join("")}</div>
+    const open = JSON.parse(localStorage.getItem("menu_open") || "[]");
+    $("app").innerHTML = GROUPS.map(g => { const ts = TOOLS.filter(t => t.g === g.key); return `
+      <details class="grp" data-g="${g.key}" ${open.includes(g.key) ? "open" : ""}><summary><span class="ic">${g.ic}</span>
+        <span>${g.name}<small>${ts.map(t => t.name).join("・")}</small></span><span class="arr">›</span></summary>
+        <div class="menu">${ts.map(t => `<button onclick="go('${t.key}')"><span class="ic">${t.ic}</span><span>${t.name}<small>${t.sub}</small></span></button>`).join("")}</div>
+      </details>`; }).join("") + `
       <footer>計算結果は目安です。最終確認は JIS・メーカーカタログで。<br>入力値はこの端末の中だけに保存されます。</footer>`;
+    document.querySelectorAll(".grp").forEach(d => d.addEventListener("toggle", () =>
+      localStorage.setItem("menu_open", JSON.stringify([...document.querySelectorAll(".grp[open]")].map(x => x.dataset.g)))));
     return;
   }
   PAGES[key]();
