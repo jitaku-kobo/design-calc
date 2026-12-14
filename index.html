@@ -26,6 +26,7 @@
   input, select { width:100%; font-size:16px; padding:8px; border:1px solid var(--line); border-radius:8px; background:#fff; }
   .seg { display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 8px; }
   .seg button { flex:1; padding:8px; border:1px solid var(--line); background:#fff; border-radius:8px; font-size:14px; }
+  .seg.chips button { flex:0 0 auto; padding:8px 12px; }
   .seg button.on { background:var(--main); color:#fff; border-color:var(--main); }
   table { width:100%; border-collapse:collapse; font-size:14px; }
   td, th { padding:6px 4px; border-bottom:1px solid #eee; text-align:left; }
@@ -77,6 +78,7 @@ const TOOLS = [
   { key: "bearing", ic: "◎", name: "軸受寿命", sub: "基本定格寿命 L10・時間寿命" },
   { key: "cyl", ic: "▭", name: "エアシリンダ", sub: "搬送重量で OK/NG・推力・空気消費量" },
   { key: "motor", ic: "⚙", name: "モータ容量（ボールねじ）", sub: "必要トルク・回転数・慣性モーメント比" },
+  { key: "surf", ic: "◆", name: "表面処理の早見", sub: "めっき・黒染め・アルマイトなど 外観と機能" },
 ];
 
 function go(key) {
@@ -486,6 +488,91 @@ CALC.cyl = () => {
   const q = vol * (P + 0.1013) / 0.1013 * num("c_cy");
   $("c_air").innerHTML = `<table><tr><td>1 往復の容積</td><td class="v">${fmt(vol, 3)} L</td></tr>
     <tr><td>空気消費量（大気圧換算）</td><td class="v">${fmt(q, 1)} L/min (ANR)</td></tr></table>`;
+};
+
+// ===== 表面処理の早見（一般的な目安。処理業者・素材・条件で変わる） =====
+// 評価は 1〜3（3 が高い／良い）。cost は 1 が安い。
+const SURF = [
+  { n: "黒染め（四三酸化鉄皮膜）", base: ["鉄"], sw: "#2b2b2b", look: "黒・つや消し〜半光沢", film: "約 1 µm", dim: "ほぼ変わらない", hard: "素地のまま",
+    rust: 1, wear: 1, cost: 1, use: ["外観", "寸法精度"], fn: "薄い黒い酸化皮膜。寸法がほぼ変わらないので、はめあい部や精密な治具に使いやすい。光の反射を抑えられる",
+    app: "治具、工具、ゲージ、機械内部の小物", caut: "防錆力は低く、油が切れると錆びる（防錆油を前提にする）。素材や熱処理で色むらが出る" },
+  { n: "電気亜鉛めっき（三価クロメート）", base: ["鉄"], sw: "linear-gradient(135deg,#c9d1d8,#e6ebef)", look: "光沢（銀白）／有色（虹色）／黒 から選ぶ", film: "5〜13 µm", dim: "膜厚分増える（角は厚く、穴の奥は薄い）", hard: "やわらかい",
+    rust: 2, wear: 1, cost: 1, use: ["防錆", "外観"], fn: "亜鉛が先に腐食して鉄を守る（犠牲防食）。安く量産向き。クロメートの種類で色と防錆力が変わる（一般に 黒・有色 ＞ 光沢）",
+    app: "板金部品、ブラケット、カバー、一般の締結部品", caut: "高強度鋼（強度区分 10.9 以上のボルトやばねなど）は水素脆化に注意し、ベーキングを指定する。六価クロメートは RoHS で使えないので三価を指定する。高温（約 70℃ 以上）で防錆力が落ちる" },
+  { n: "無電解ニッケルめっき", base: ["鉄", "ステンレス", "アルミ", "銅"], sw: "linear-gradient(135deg,#bfb8a8,#e2ddd0)", look: "銀白でやや黄みがある・半光沢", film: "3〜10 µm が一般的", dim: "膜厚分増える（穴の中や角も均一）", hard: "Hv500〜600（熱処理で Hv900 前後）",
+    rust: 2, wear: 2, cost: 2, use: ["防錆", "耐摩耗", "寸法精度", "導電"], fn: "電気を使わないので形に関係なく膜厚がそろい、寸法を管理しやすい。硬くて耐食性も中程度。いろいろな素材に付けられる",
+    app: "精密部品の防錆、摺動部、アルミ部品の表面硬化、金型部品", caut: "めっきの分だけ寸法が増えるので、はめあい部はめっき後の寸法で公差を決める。ピンホールがあると素地が錆びることがある。価格は亜鉛めっきより高い" },
+  { n: "硬質クロムめっき", base: ["鉄", "ステンレス", "銅"], sw: "linear-gradient(135deg,#a9b4bf,#f1f4f7 60%,#b8c2cc)", look: "銀白・光沢（研磨仕上げで鏡面）", film: "5〜50 µm 以上（用途で指定）", dim: "膜厚分増える。厚付けして研磨で寸法を出すことが多い", hard: "Hv750〜1000",
+    rust: 2, wear: 3, cost: 3, use: ["耐摩耗", "外観"], fn: "硬く、すべりがよく、摩耗に強い。焼き付きにくい",
+    app: "シャフト、シリンダのピストンロッド、ロール、金型", caut: "六価クロムを使う処理で、環境規制の対象。細かいクラックがあり、薄いと防錆力は高くない。複雑な形や穴の内側には付きにくい" },
+  { n: "軟窒化（ガス・塩浴）", base: ["鉄", "ステンレス"], sw: "#4a4d52", look: "灰〜黒（後処理で黒くすることが多い）", film: "化合物層 10〜20 µm（内部に拡散層）", dim: "わずか（数 µm）", hard: "Hv500〜1000 以上（鋼種で大きく変わる）",
+    rust: 2, wear: 3, cost: 2, use: ["耐摩耗", "寸法精度", "防錆"], fn: "表面に窒素をしみこませて硬くする熱処理。めっきのようにはがれず、ひずみが小さい。疲労強度も上がる",
+    app: "歯車、シャフト、カム、金型、摺動部品", caut: "処理温度（約 570℃ 前後）で焼入れ材の硬さが下がることがある。ステンレスは耐食性が下がる場合がある。鋼種で硬さが大きく変わる" },
+  { n: "リン酸塩皮膜（パーカー処理）", base: ["鉄"], sw: "#6b6e70", look: "灰〜黒灰・つや消し", film: "数 µm", dim: "ほぼ変わらない〜わずか", hard: "やわらかい",
+    rust: 1, wear: 1, cost: 1, use: ["防錆"], fn: "塗装の下地にして密着と防錆を上げる。油をしみこませて潤滑・なじみにも使う",
+    app: "塗装の下地、冷間鍛造の潤滑、ボルト・ナット", caut: "単体では防錆力が低い（油や塗装と組み合わせる）" },
+  { n: "溶融亜鉛めっき（どぶ漬け）", base: ["鉄"], sw: "linear-gradient(135deg,#9aa3a8,#c7cdd0)", look: "灰色・まだら模様（スパングル）", film: "50〜100 µm 以上", dim: "大きく増える（ねじ部は対策が要る）", hard: "やわらかい",
+    rust: 3, wear: 1, cost: 2, use: ["防錆"], fn: "厚い亜鉛で長期間錆びない。屋外で塗装なしで使える",
+    app: "屋外の架台、手すり、構造物、ボルト（溶融亜鉛めっき用）", caut: "精密部品には使えない。熱でひずむことがある。めっき槽に入る大きさの制限がある" },
+  { n: "塗装（焼付・粉体）", base: ["鉄", "ステンレス", "アルミ"], sw: "linear-gradient(135deg,#3c6e9e,#e8e3d3 50%,#9bb07a)", look: "色・つやを自由に選べる", film: "20〜100 µm（粉体塗装は厚め）", dim: "大きく増える（はめあい部はマスキング）", hard: "やわらかい（傷が付く）",
+    rust: 2, wear: 1, cost: 2, use: ["外観", "防錆", "絶縁"], fn: "色で見た目や識別（安全色など）を決められる。下地処理と組み合わせて防錆する",
+    app: "カバー、フレーム、装置の外装、筐体", caut: "傷や欠けから錆びる。アース（導通）を取る所はマスキングが要る。ねじ穴は塗料が入らないように指示する" },
+  { n: "アルマイト（白・自然色）", base: ["アルミ"], sw: "linear-gradient(135deg,#c8ccd0,#e9ecee)", look: "素地の色に近いシルバー・つや消し（下地で変わる）", film: "5〜15 µm（一般は約 10 µm）", dim: "膜厚の約半分が外側に増える", hard: "Hv200〜400 程度",
+    rust: 2, wear: 2, cost: 1, use: ["防錆", "外観", "絶縁"], fn: "アルミを酸化させた皮膜。腐食と傷に強くなり、電気を通さなくなる",
+    app: "アルミの一般部品、カバー、プレート、治具", caut: "絶縁皮膜なので、アースを取る所や導通が必要な所はマスキングする。鋳物（ADC など）や銅を多く含む合金はきれいに付かない。熱で細かい割れが入る" },
+  { n: "黒アルマイト（カラーアルマイト）", base: ["アルミ"], sw: "#1e1e22", look: "黒（ほかに赤・青・金など）", film: "5〜15 µm", dim: "膜厚の約半分が外側に増える", hard: "Hv200〜400 程度",
+    rust: 2, wear: 2, cost: 1, use: ["外観", "防錆", "絶縁"], fn: "アルマイトを染色したもの。反射を抑える・高級感を出す",
+    app: "カメラ・センサ周り、装置の外観部品、操作パネル", caut: "屋外や紫外線で色があせる。ロットや合金で色むらが出る。絶縁なのは白アルマイトと同じ" },
+  { n: "硬質アルマイト", base: ["アルミ"], sw: "#5a5650", look: "灰〜暗灰・黒褐色（合金と膜厚で変わる）", film: "20〜50 µm", dim: "膜厚の約半分が外側に増える", hard: "Hv350〜500 程度",
+    rust: 3, wear: 3, cost: 2, use: ["耐摩耗", "防錆", "絶縁"], fn: "厚くて硬いアルマイト。アルミのままでは摩耗する摺動部に使える",
+    app: "アルミの摺動部、ガイド、シリンダ部品、ロボットハンドのツメ", caut: "色は選べない（合金で決まる）。角が欠けやすいので角に R や面取りを付ける。鋳物は不向き" },
+  { n: "化成処理（三価クロム化成など）", base: ["アルミ"], sw: "linear-gradient(135deg,#d9d6c4,#eeeadc)", look: "無色〜淡い黄・虹色（ほぼ素地）", film: "1 µm 未満", dim: "ほぼ変わらない", hard: "素地のまま",
+    rust: 1, wear: 1, cost: 1, use: ["防錆", "導電", "寸法精度"], fn: "薄い皮膜で軽く防食し、電気は通る（アルマイトとの大きな違い）。塗装の下地にも使う",
+    app: "アース・電気が流れる部品、電子機器のシャーシ、塗装の下地", caut: "防錆力と耐摩耗性は低い。傷が付くと効果がなくなる" },
+  { n: "不動態化処理・電解研磨", base: ["ステンレス"], sw: "linear-gradient(135deg,#b7bec4,#f5f7f9 55%,#c2c9cf)", look: "素地のまま（電解研磨は光沢が出る）", film: "皮膜はごく薄い（電解研磨は表面を数 µm 削る）", dim: "ほぼ変わらない（電解研磨はわずかに減る）", hard: "素地のまま",
+    rust: 2, wear: 1, cost: 2, use: ["防錆", "外観", "寸法精度"], fn: "表面の鉄粉や汚れを取り、ステンレス本来の耐食性を戻す。電解研磨は表面がなめらかになり、汚れが付きにくい",
+    app: "食品・医薬品の装置、クリーン環境の部品、溶接後の処理", caut: "めっきのように硬くはならない。溶接焼けは先に除去する" },
+  { n: "錫めっき・銀めっき", base: ["銅", "鉄"], sw: "linear-gradient(135deg,#d6d6d0,#f2f2ec)", look: "銀白（錫はつや消しも選べる）", film: "1〜10 µm 程度", dim: "膜厚分増える", hard: "やわらかい",
+    rust: 2, wear: 1, cost: 2, use: ["導電", "防錆"], fn: "接触抵抗を下げ、はんだ付けしやすくする。銅の変色を防ぐ",
+    app: "端子、バスバー、電気接点", caut: "銀は硫化して黒く変色する。錫は条件によってウィスカ（ひげ状の結晶）が出る" },
+];
+const SURF_BASE = ["鉄", "ステンレス", "アルミ", "銅"];
+const SURF_USE = ["防錆", "耐摩耗", "外観", "寸法精度", "導電", "絶縁"];
+const stars = (v, rev) => { const s = rev ? 4 - v : v; return "●".repeat(s) + "○".repeat(3 - s); };
+PAGES.surf = () => {
+  $("app").innerHTML = `
+  <div class="card"><h2>しぼり込み</h2>
+    <div class="note">素材</div>
+    <input type="hidden" id="s_base" value=""><div class="seg chips" id="s_bseg">${["すべて", ...SURF_BASE].map(b => `<button data-v="${b === "すべて" ? "" : b}">${b}</button>`).join("")}</div>
+    <div class="note">目的</div>
+    <input type="hidden" id="s_use" value=""><div class="seg chips" id="s_useg">${["すべて", ...SURF_USE].map(b => `<button data-v="${b === "すべて" ? "" : b}">${b}</button>`).join("")}</div>
+  </div>
+  <div id="s_out"></div>
+  <div class="card note"><b>見方</b>：防錆・耐摩耗は ●●● が強い、安さは ●●● が安い（3段階の相対評価）。<br>
+  <b>前提と限界</b>：一般的な目安を Claude がまとめたもので、メーカー資料・JIS とはまだ照合していません。
+  膜厚・硬さ・色は、処理業者・素材（鋼種・合金）・処理条件で変わります。図面に指示するときは、処理業者に膜厚・色・マスキング範囲を確認してください。</div>`;
+  [["s_bseg", "s_base"], ["s_useg", "s_use"]].forEach(([seg, inp]) =>
+    document.querySelectorAll(`#${seg} button`).forEach(btn => btn.onclick = () => { $(inp).value = btn.dataset.v; CALC.surf(); saveInputs("surf"); }));
+};
+CALC.surf = () => {
+  const base = $("s_base").value, use = $("s_use").value;
+  [["s_bseg", base], ["s_useg", use]].forEach(([seg, v]) => document.querySelectorAll(`#${seg} button`).forEach(b => b.classList.toggle("on", b.dataset.v === v)));
+  const list = SURF.filter(s => (!base || s.base.includes(base)) && (!use || s.use.includes(use)));
+  $("s_out").innerHTML = (list.length ? "" : `<div class="card ng">条件に合う処理がありません</div>`) + list.map(s => `
+  <details class="card"><summary style="display:flex;gap:10px;align-items:center;cursor:pointer;list-style:none">
+    <span style="width:34px;height:34px;border-radius:6px;flex:none;border:1px solid #bbb;background:${s.sw}"></span>
+    <span style="flex:1"><b>${s.n}</b><br><span class="note">${s.look}</span></span>
+    <span class="note" style="text-align:right;white-space:nowrap">防錆 ${stars(s.rust)}<br>耐摩耗 ${stars(s.wear)}<br>安さ ${stars(s.cost, true)}</span>
+  </summary>
+  <table style="margin-top:8px">
+    <tr><td style="width:84px">素材</td><td>${s.base.join("・")}</td></tr>
+    <tr><td>機能</td><td>${s.fn}</td></tr>
+    <tr><td>膜厚</td><td>${s.film}</td></tr>
+    <tr><td>寸法変化</td><td>${s.dim}</td></tr>
+    <tr><td>硬さ</td><td>${s.hard}</td></tr>
+    <tr><td>主な用途</td><td>${s.app}</td></tr>
+    <tr><td class="warn">注意</td><td>${s.caut}</td></tr>
+  </table></details>`).join("");
 };
 
 // ===== モータ容量（ボールねじ駆動） =====
