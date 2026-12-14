@@ -73,6 +73,7 @@ function sel(label, id, opts, unit = "") {
 const TOOLS = [
   { key: "fit", ic: "⊙", name: "はめあい公差", sub: "穴・軸の寸法許容差とすきま／しめしろ" },
   { key: "bolt", ic: "🔩", name: "ボルト締付", sub: "締付トルク ⇄ 軸力、強度区分ごとの目安" },
+  { key: "blen", ic: "↧", name: "ボルト長さ・かかり", sub: "かかりしろ・底付き・使える長さ" },
   { key: "bearing", ic: "◎", name: "軸受寿命", sub: "基本定格寿命 L10・時間寿命" },
   { key: "cyl", ic: "▭", name: "エアシリンダ", sub: "推力・必要チューブ内径・空気消費量" },
   { key: "motor", ic: "⚙", name: "モータ容量（ボールねじ）", sub: "必要トルク・回転数・慣性モーメント比" },
@@ -244,6 +245,132 @@ CALC.bolt = () => {
       ${extra}
     </table>`;
 };
+
+// ===== ボルト長さ・かかりしろ・底付き（めねじ側＝止まり穴） =====
+const WASHER = { // [平座金 厚さ, ばね座金 厚さ] mm（目安。使う座金の値に直して使う）
+  M3: [0.5, 0.7], M4: [0.8, 1.0], M5: [1.0, 1.3], M6: [1.6, 1.5], M8: [1.6, 2.0], M10: [2.0, 2.5],
+  M12: [2.5, 3.0], M16: [3.0, 4.0], M20: [3.0, 5.0], M24: [4.0, 6.0], M30: [4.0, 7.5],
+};
+const STD_LEN = [4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 90, 100, 110, 120, 130, 140, 150, 160, 180, 200];
+const ENGAGE = [["1.0", "鋼（S45C・SS400 など） 1.0d"], ["1.5", "鋳鉄（FC） 1.5d"], ["2.0", "アルミ合金 2.0d"], ["2.5", "樹脂・やわらかいアルミ 2.5d"]];
+PAGES.blen = () => {
+  $("app").innerHTML = `
+  <div class="card"><h2>ボルト</h2>
+    ${sel("ねじの呼び", "l_m", Object.keys(BOLT))}
+    ${row("ボルトの長さ L（首下）", "l_L", 25, "mm")}
+    ${row("ねじ部の長さ b", "l_b", "", "mm（全ねじなら空欄）")}
+  </div>
+  <div class="card"><h2>座金と締結する板</h2>
+    ${row("平座金の厚さ", "l_w1", 1.6, "mm（なしは 0）")}
+    ${row("ばね座金の厚さ", "l_w2", 2.0, "mm（なしは 0）")}
+    <div class="seg"><button id="l_wdef">座金の厚さを呼びの目安値にする</button></div>
+    ${row("板の厚さ（合計）", "l_t", 10, "mm")}
+    ${row("座ぐりの深さ", "l_cb", 0, "mm（頭が沈む分。なしは 0）")}
+  </div>
+  <div class="card"><h2>めねじ（止まり穴）</h2>
+    ${sel("めねじ側の材料", "l_mat", ENGAGE)}
+    ${row("有効ねじ深さ", "l_td", 16, "mm（完全ねじ部）")}
+    ${row("下穴深さ", "l_dd", 20, "mm（きりの肩まで）")}
+  </div>
+  <div class="card"><h2>結果</h2><div id="l_out"></div></div>
+  <div class="card note"><b>考え方</b>：めねじに入る長さ＝L −（座金＋板厚 − 座ぐり深さ）。
+  かかりしろ＝めねじに入る長さ − 先端の面取り分（1P とする）を、有効ねじ深さまでで数えたもの。
+  必要なかかりしろは、めねじの材料ごとの一般的な目安（鋼 1d、鋳鉄 1.5d、アルミ 2d）。
+  底付きは、ボルトの先端と「有効ねじ深さ」「下穴深さ」の差で判定しています。<br>
+  <b>前提と限界</b>：ボルトの長さ・板厚・ねじ深さの公差は入っていません（ぎりぎりの時は公差分の余裕を見てください）。
+  座金の厚さは目安なので、使う座金の値に直してください。ナットで締める通しボルトは対象外です。</div>`;
+  $("l_m").value = "M8";
+  $("l_wdef").onclick = () => { const w = WASHER[$("l_m").value]; $("l_w1").value = w[0]; $("l_w2").value = w[1]; CALC.blen(); saveInputs("blen"); };
+};
+CALC.blen = () => {
+  const m = $("l_m").value, d = parseFloat(m.slice(1)), P = BOLT[m][0];
+  const L = num("l_L"), w = (num("l_w1") || 0) + (num("l_w2") || 0), t = num("l_t"), cb = num("l_cb") || 0;
+  const grip = w + t - cb; // 頭の座面からめねじの入口まで
+  const td = num("l_td"), dd = num("l_dd"), need = d * parseFloat($("l_mat").value);
+  const b = num("l_b");
+  const evalLen = len => {
+    const ins = len - grip;                       // めねじに入る長さ
+    const eng = Math.min(ins, td) - P;            // 有効なかかりしろ
+    const mTd = td - ins, mDd = dd - ins;         // 先端の余裕
+    const shank = b > 0 ? len - b : 0;            // 首下の円筒部（ねじの無い部分）
+    return { ins, eng, mTd, mDd, shankIn: shank - grip }; // shankIn>0 なら円筒部がめねじに入る
+  };
+  const r = evalLen(L);
+  const judge = [];
+  if (r.ins <= 0) judge.push(["ng", "ボルトがめねじに届いていません"]);
+  else {
+    judge.push(r.eng >= need ? ["ok", `かかりしろ OK（${fmt(r.eng / d, 2)}d）`] : ["ng", `かかりしろ不足（必要 ${fmt(need, 1)} mm に対して ${fmt(r.eng, 1)} mm）`]);
+    if (r.mDd < 0) judge.push(["ng", `下穴の底に当たります（${fmt(-r.mDd, 1)} mm 長い）`]);
+    else if (r.mTd < 0) judge.push(["ng", `ねじの無い部分に先端が入ります（${fmt(-r.mTd, 1)} mm 長い）。不完全ねじでかじる・締まったように見えて軸力が出ない`]);
+    else if (r.mTd < P) judge.push(["warn", `底付きまで ${fmt(r.mTd, 1)} mm（1P 未満）。公差次第で当たります`]);
+    else judge.push(["ok", `底付きなし（有効ねじ深さまで ${fmt(r.mTd, 1)} mm 余裕）`]);
+    if (r.shankIn > 0) judge.push(["ng", `ねじの無い円筒部が ${fmt(r.shankIn, 1)} mm めねじに入ります（ねじ部の長さ b が足りない）`]);
+  }
+  // 標準長さの中から使えるもの
+  const okLens = STD_LEN.filter(len => { const x = evalLen(len); return x.ins > 0 && x.eng >= need && x.mTd >= P && x.mDd >= 0 && x.shankIn <= 0; });
+  const maxEng = td - P;
+  let rec = okLens.length ? `<span class="ok">${okLens.join("・")} mm</span>`
+    : `<span class="ng">なし</span>${maxEng < need ? `<div class="note">有効ねじ深さ ${td} mm では、かかりしろが最大でも ${fmt(maxEng, 1)} mm です。ねじ深さを ${fmt(need + 2 * P, 1)} mm 以上にするか、材料・呼び径を見直してください。</div>` : ""}`;
+  $("l_out").innerHTML = `
+    ${judge.map(j => `<div class="${j[0]}" style="font-weight:700;margin:4px 0">${j[0] === "ok" ? "○" : j[0] === "warn" ? "△" : "×"} ${j[1]}</div>`).join("")}
+    <table>
+      <tr><td>座面からめねじ入口まで</td><td class="v">${fmt(grip, 1)} mm</td></tr>
+      <tr><td>めねじに入る長さ</td><td class="v">${fmt(r.ins, 1)} mm</td></tr>
+      <tr><td>かかりしろ（先端 1P を除く）</td><td class="v">${fmt(r.eng, 1)} mm</td></tr>
+      <tr><td>必要なかかりしろ</td><td class="v">${fmt(need, 1)} mm</td></tr>
+      <tr><td>先端〜有効ねじ深さ</td><td class="v">${fmt(r.mTd, 1)} mm</td></tr>
+      <tr><td>先端〜下穴の底</td><td class="v">${fmt(r.mDd, 1)} mm</td></tr>
+      <tr><td>ピッチ P</td><td class="v">${P} mm</td></tr>
+    </table>
+    <div style="margin-top:10px"><b>この条件で使える標準長さ</b>：${rec}</div>
+    <div class="note">条件：かかりしろが必要量以上、先端が有効ねじ深さより 1P 以上手前、下穴の底に当たらない</div>
+    ${drawBolt(d, P, L, num("l_w1") || 0, num("l_w2") || 0, t, cb, td, dd, b)}`;
+};
+// 断面図（縦向き。上が頭）
+function drawBolt(d, P, L, w1, w2, t, cb, td, dd, b) {
+  const headH = d, cbD = d * 1.8, holeD = d * 1.1, drillD = d - P;
+  const total = headH + Math.max(L, w1 + w2 + t - cb + dd) - cb + 10;
+  const W = 340, H = 340, s = Math.min((H - 20) / (total + d), 100 / (d * 3.2));
+  const cx = 140, X = v => cx + v * s;
+  const topPlate = 10 + headH * s - cb * s + (w1 + w2) * s;
+  const yHeadSeat = topPlate + cb * s;        // 頭の座面（座ぐりの底＋座金）
+  const yW = yHeadSeat - (w1 + w2) * s;       // 座金の上面＝頭の座面
+  const yBase = topPlate + t * s;             // めねじ部品の上面
+  const yTip = yW + L * s;
+  const body = d * 3.2;
+  const rect = (x1, y1, x2, y2, f, extra = "") => `<rect x="${Math.min(x1, x2)}" y="${y1}" width="${Math.abs(x2 - x1)}" height="${Math.max(y2 - y1, 0)}" fill="${f}" ${extra}/>`;
+  let g = "";
+  // 板（座ぐり・通し穴付き）
+  g += rect(X(-body), topPlate, X(body), yBase, "#c9d3dc", 'stroke="#7a8794"');
+  g += rect(X(-holeD / 2), topPlate, X(holeD / 2), yBase, "#fff");
+  if (cb > 0) g += rect(X(-cbD / 2), topPlate, X(cbD / 2), topPlate + cb * s, "#fff");
+  // めねじ部品
+  g += rect(X(-body), yBase, X(body), yBase + (dd + d * 1.5) * s, "#b9c4a8", 'stroke="#6f7a60"');
+  g += rect(X(-drillD / 2), yBase, X(drillD / 2), yBase + dd * s, "#fff");
+  g += `<polygon points="${X(-drillD / 2)},${yBase + dd * s} ${X(drillD / 2)},${yBase + dd * s} ${cx},${yBase + (dd + drillD / 2 * 0.6) * s}" fill="#fff"/>`;
+  const step = Math.max(1, Math.ceil(3 / (P * s))); // 線の間隔が 3px 未満にならないよう間引く
+  for (let k = 0; k * P < td; k += step) { // めねじの山
+    const yy = yBase + k * P * s;
+    g += `<line x1="${X(-d / 2)}" y1="${yy}" x2="${X(-drillD / 2)}" y2="${yy}" stroke="#6f7a60"/><line x1="${X(d / 2)}" y1="${yy}" x2="${X(drillD / 2)}" y2="${yy}" stroke="#6f7a60"/>`;
+  }
+  g += `<line x1="${X(-d / 2)}" y1="${yBase}" x2="${X(-d / 2)}" y2="${yBase + td * s}" stroke="#6f7a60"/><line x1="${X(d / 2)}" y1="${yBase}" x2="${X(d / 2)}" y2="${yBase + td * s}" stroke="#6f7a60"/>`;
+  // 座金
+  if (w2 > 0) g += rect(X(-d * 0.95), yHeadSeat - w2 * s, X(d * 0.95), yHeadSeat, "#8a6d3b");
+  if (w1 > 0) g += rect(X(-d), yHeadSeat - (w1 + w2) * s, X(d), yHeadSeat - w2 * s, "#a3a3a3");
+  // ボルト
+  g += rect(X(-d * 0.75), yW - headH * s, X(d * 0.75), yW, "#3d4a57");
+  g += rect(X(-d / 2), yW, X(d / 2), yTip, "rgba(61,74,87,.85)");
+  if (b > 0 && b < L) g += rect(X(-d / 2), yW, X(d / 2), yW + (L - b) * s, "#55626f");
+  // 寸法の目印
+  const lab = (yy, txt, c) => `<line x1="${X(body)}" y1="${yy}" x2="${X(body) + 8}" y2="${yy}" stroke="${c}"/><text x="${X(body) + 10}" y="${yy + 4}" font-size="11" fill="${c}">${txt}</text>`;
+  const yTd = yBase + td * s, yDd = yBase + dd * s;
+  g += `<line x1="${X(-d / 2)}" y1="${yTd}" x2="${X(body)}" y2="${yTd}" stroke="#1f7a3a" stroke-width="1.5"/>`;
+  g += lab(yTd, "有効ねじ深さ", "#1f7a3a") + lab(Math.max(yDd, yTd + 14), "下穴深さ", "#7a5200");
+  g += `<line x1="${X(-body) - 4}" y1="${yTip}" x2="${X(body)}" y2="${yTip}" stroke="#b3261e" stroke-dasharray="4 3"/><text x="${X(-body) - 4}" y="${yTip - 3}" font-size="11" fill="#b3261e" text-anchor="end">先端</text>`;
+  const bottom = Math.max(yBase + (dd + d * 1.5) * s, yTip) + 10;
+  return `<svg viewBox="0 0 ${W} ${bottom}" style="width:100%;margin-top:10px;background:#fafbf9;border-radius:8px">${g}</svg>
+    <div class="note">灰：板、緑灰：めねじ部品、白：穴。図は寸法比で描いています</div>`;
+}
 
 // ===== 軸受寿命 =====
 PAGES.bearing = () => {
