@@ -778,18 +778,28 @@ const STOCK = {
     note: "表記は「厚さ×幅」（例 SS 9×50）。角鋼（SS400）は 9.52・13・16・19・22・25・32・38・50・65・75・100 角。", src: "小西鋼材「SS400 黒皮鋼材サイズ表」（平鋼 JIS G 3194、角鋼 JIS G 3191）。" },
 };
 const STOCK_GRP = [["plate", "鉄の板", ["ss", "spcc"]], ["aplate", "アルミの板", ["a5052", "a2017", "a5083", "a6061", "a7075"]], ["bar", "丸棒", ["s45c", "ssbar", "albar"]], ["fb", "平鋼・角鋼", ["fb"]], ["bend", "曲げ R", []]];
-// 曲げの最小内 R（板厚の何倍か）。鉄・SUS・A5052 は板厚の区分ごと、アルミの質別は 1.6／3.2／6.4 mm の値
+// 曲げで割れない最小の内 R（板厚の倍率）。r(t) は板厚 t のときの倍率（数値）または null（表に無い）
+const AL_T = [0.4, 0.8, 1.6, 3.2, 6.4];
+const alr = v => t => { const i = AL_T.findIndex(x => t <= x + 1e-9); return i < 0 ? null : v[i]; };
 const BEND = [
-  { n: "SPCC（鉄の薄板）", by: "band", b: [[1.0, "0.5t"], [3.0, "1.0t"], [99, "1.5t〜"]], src: "m" },
-  { n: "SUS304", by: "band", b: [[1.0, "1.0t"], [3.0, "1.0t〜1.5t"], [99, "1.5t〜"]], src: "m" },
-  { n: "A5052（一般）", by: "band", b: [[1.0, "0.5t〜1.0t"], [3.0, "1.0t〜1.5t"], [99, "1.5t〜2.0t"]], src: "m" },
-  { n: "A1100-O・A5005-O・A3003-O", by: "al", v: ["0t", "0t", "1t"] },
-  { n: "A5052-O・A6061-O", by: "al", v: ["0t", "0.5〜1t", "1〜1.5t"] },
-  { n: "A5052-H32・A3003-H14", by: "al", v: ["1t", "0.5〜1.5t", "1〜1.5t"] },
-  { n: "A5052-H34・A1100-H16・A7075-O", by: "al", v: ["0〜1.5t", "1〜2t", "1.5〜2.5t"] },
-  { n: "A6061-T4・A3003-H16", by: "al", v: ["1〜1.5t", "1.5t", "3t"] },
-  { n: "A6061-T6・A5052-H36・A1100-H18", by: "al", v: ["1.5t", "2.5t", "3.5t"] },
+  { n: "SPCC・SPHC（鉄の薄板）", ts: [0.4, 0.5, 0.6, 0.8, 1, 1.2, 1.6, 2, 2.3, 2.6, 3.2, 4.5, 6], r: t => (t < 3.2 ? 0 : 0.5),
+    why: "JIS G 3131（SPHC）の曲げ試験：180° 曲げ、3.2 mm 未満は密着、3.2 mm 以上は厚さの 0.5 倍。SPCC（JIS G 3141）は曲げの規定が無いが、SPHC と同じくらい曲げやすい軟鋼" },
+  { n: "SS400", ts: [1.6, 2.3, 3.2, 4.5, 6, 9, 12, 16, 19, 22, 25], r: () => 1.5,
+    why: "JIS G 3101 の曲げ試験：180° 曲げ、内側半径は厚さの 1.5 倍（これで割れないことを保証する条件）" },
+  { n: "SUS304（焼なまし）", ts: [0.5, 0.8, 1, 1.2, 1.5, 2, 2.5, 3, 4], r: t => (t <= 4.76 ? 0.5 : null),
+    why: "ASTM の試験条件：板厚 4.76 mm 以下は 180° 曲げ、マンドレル直径 1t（内 R 0.5t）" },
+  { n: "A1100-H14・A3003-H14", al: [0, 0, 0, 1, 1.5] },
+  { n: "A5052-O", al: [0, 0, 0, 0.5, 1.5] },
+  { n: "A5052-H32", al: [0, 0, 1, 1.5, 1.5] },
+  { n: "A5052-H34", al: [0, 1, 1.5, 2, 2.5] },
+  { n: "A6061-O", al: [0, 0, 0, 1, 1.5] },
+  { n: "A6061-T4", al: [0, 0, 1, 1.5, 3] },
+  { n: "A6061-T6", al: [1, 1, 1.5, 2.5, 3.5] },
+  { n: "A2024-T3", al: [2.5, 3, 4, 5, null] },
+  { n: "A7075-T6", al: [3, 4, 5, 6, null] },
 ];
+BEND.forEach(b => { if (b.al) { b.r = alr(b.al); b.ts = [0.5, 0.8, 1, 1.2, 1.5, 1.6, 2, 2.5, 3, 4, 5, 6];
+  b.why = "0.4〜3.2 mm：アルミ合金・質別ごとの冷間 90° 曲げの最小曲げ半径（華晟精密「板金の最小曲げ半径早見表」の表）。6.4 mm：日本アルミニウム協会の表（同じ行の値の大きい方）。その間の厚さは、一つ厚い列の値を使う"; } });
 PAGES.stock = () => {
   const st = JSON.parse(localStorage.getItem("stock") || "{}");
   $("app").innerHTML = `<div class="card"><h2>見たいもの</h2>
@@ -808,32 +818,31 @@ CALC.stock = () => {
   const src = t => `<details class="card note"><summary style="cursor:pointer">出典と注意</summary><div style="margin-top:6px">${t}</div></details>`;
 
   if (S.g === "bend") {
-    const b = BEND[S.bn] || BEND[0];
+    const big = (l, v, u = "") => `<div style="flex:1;min-width:110px;background:#f3f7f4;border-radius:10px;padding:8px 10px"><div class="note" style="margin:0">${l}</div><div style="font-size:24px;font-weight:700;color:var(--main)">${v}<span style="font-size:13px;font-weight:400"> ${u}</span></div></div>`;
     $("k_out").innerHTML = `<div class="card"><h2>曲げの最小 R（内側）</h2>
       ${sel("材質・質別", "k_bn", BEND.map((x, i) => [i, x.n]))}
-      ${row("板厚", "k_bt", S.bt, "mm")}<div id="k_bres"></div></div>
-      <div class="card note">R は<b>内 R</b> で指示する（金型の先の R が内 R になる）。表の値より小さい R は外側が割れやすい。めっき・塗装後に曲げるなら 1.2〜1.5 倍に。
-      圧延方向と平行に曲げると割れやすいので、R が小さいときは曲げ線を圧延方向と直角にする。A2017・A7075-T6 は表に無く、曲げには向かない（削り出しにする）。</div>
-      ${src("鉄（SPCC）・SUS304・A5052（一般）：機械設計Map「板金曲げ加工での最小曲げ半径一覧」の目安。<br>アルミの質別ごとの値：日本アルミニウム協会の表（冷間 90° 曲げの最小曲げ半径、板厚 1.6／3.2／6.4 mm）を、ものづくり技術百科の抜粋から。表は複数の材料が 1 行にまとめられている。<br>実際に曲げられる R は板金屋の金型で決まるので、図面にする前に加工先に確かめてください。")}`;
-    $("k_bn").value = S.bn; $("k_bt").value = S.bt;
+      <label class="row"><span>板厚 <span class="u">mm</span></span><select id="k_bt"></select></label>
+      <div id="k_bres"></div></div>
+      <div class="card note"><b>2 つの R の違い</b><br>
+      ・<b>材料の限界</b>：これより小さい R だと外側が割れる。規格の曲げ試験などの値で、これ以上なら材料としては曲げられる。<br>
+      ・<b>板金で普通に出る R</b>：曲げ型（V 曲げ）で曲げると、内 R は金型の V 幅とパンチの先の R で決まり、軟鋼なら板厚くらいになることが多い。<b>板厚より小さい R も、材料の限界以上なら金型しだいで出せる</b>（例：SPCC t2.3 で R1）。小さい R を指定するときは加工先に金型を確かめる。<br>
+      ・R は<b>内 R</b> で指示する。めっき・塗装後に曲げるなら大きめに。R が小さいときは曲げ線を圧延方向と直角にする（平行だと割れやすい）。</div>
+      ${src("鉄・SUS・アルミの値の出典は、選んだ材質の欄に書いています。アルミの 0.4〜3.2 mm の表は海外の規格データ（Aluminum Association 系）をまとめたものと思われます。<br>板金で普通に出る R（板厚くらい）は、機械設計Map の「一般的な設計値 1.0t」などの目安です。")}`;
+    const fill = () => { const x = BEND[+$("k_bn").value]; const cur = parseFloat(S.bt);
+      $("k_bt").innerHTML = x.ts.map(t => `<option value="${t}">${t}</option>`).join("");
+      $("k_bt").value = x.ts.includes(cur) ? cur : x.ts.includes(2) ? 2 : x.ts[0]; };
+    $("k_bn").value = S.bn; fill();
     const upd = () => {
       S.bn = +$("k_bn").value; S.bt = $("k_bt").value; save();
-      const x = BEND[S.bn], t = parseFloat(S.bt), r = $("k_bres");
-      if (!(t > 0)) { r.innerHTML = `<div class="note ng">板厚を入れてください</div>`; return; }
-      let ratio, basis;
-      if (x.by === "band") { const e = x.b.find(e => t <= e[0]); ratio = e[1]; basis = `板厚 ${e[0] === 99 ? "3.2 以上" : e[0] === 1 ? "1.0 以下" : "1.2〜3.0"} の区分`; }
-      else { const i = t <= 1.6 ? 0 : t <= 3.2 ? 1 : 2; ratio = x.v[i]; basis = `板厚 ${[1.6, 3.2, 6.4][i]} mm の値${t > 6.4 ? "（6.4 を超える厚さは表に無い。もっと大きく取る）" : ""}`; }
-      const nums = ratio.replace(/t|〜$/g, "").split("〜").map(parseFloat);
-      const rmin = nums[0] * t, rmax = (nums[1] ?? nums[0]) * t;
-      r.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
-        <div style="flex:1;min-width:110px;background:#f3f7f4;border-radius:10px;padding:8px 10px"><div class="note" style="margin:0">最小 内R（板厚の倍率）</div><div style="font-size:24px;font-weight:700;color:var(--main)">${ratio}</div></div>
-        <div style="flex:1;min-width:110px;background:#f3f7f4;border-radius:10px;padding:8px 10px"><div class="note" style="margin:0">t${f(t)} のとき</div><div style="font-size:24px;font-weight:700;color:var(--main)">R${f(rmin)}${rmax > rmin ? "〜" + f(rmax) : ""}${/〜$/.test(ratio) ? " 以上" : ""}</div></div></div>
-        <div class="note">${basis}。幅がある値は、大きい方を取ると安全。</div>`;
+      const x = BEND[S.bn], t = parseFloat(S.bt), k = x.r(t), r = $("k_bres");
+      const rr = v => v === 0 ? "R0（密着）" : "R" + f(v * t);
+      r.innerHTML = k == null ? `<div class="note ng" style="margin-top:8px">この板厚の値は表にありません（曲げに向かない、または厚すぎる）。加工先に確かめてください</div>` :
+        `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">${big("材料の限界（割れない最小 内R）", rr(k))}${big("板厚の倍率", k === 0 ? "0t" : k + "t")}${big("板金で普通に出る R", "R" + f(Math.max(k, 1) * t) + " 前後")}</div>
+        <div class="note">${x.why}。</div>`;
     };
-    $("k_bn").addEventListener("change", upd); $("k_bt").addEventListener("input", upd); upd();
+    $("k_bn").addEventListener("change", () => { fill(); upd(); }); $("k_bt").addEventListener("change", upd); upd();
     return;
   }
-
   const s = STOCK[S.m];
   if (s.kind === "fb") {
     $("k_out").innerHTML = `<div class="card"><h2>${s.name}</h2><div style="overflow-x:auto"><table>
