@@ -811,14 +811,53 @@ CALC.hole = () => {
         ${src("頭の寸法とレンチは JIS B 1194 の値（宇都宮螺子の資料と一致、2026-12-14）。<b>皿穴径の目安（dk＋0.3 を 0.1 mm に丸めた値）は Claude の目安で未照合</b>。皿小ねじ（十字穴、JIS B 1111）は頭の寸法が違います。")}`;
     }
   } else if (k === "tap") {
-    const sc = 110 / (d * 1.6), w = s.tap * sc, dw = d * sc;
-    let th = ""; for (let y = 34; y < 104; y += 7) th += `<line x1="${150 - dw / 2}" y1="${y}" x2="${150 - w / 2}" y2="${y + 3}" stroke="#7a8794"/><line x1="${150 + dw / 2}" y1="${y}" x2="${150 + w / 2}" y2="${y + 3}" stroke="#7a8794"/>`;
+    const st = JSON.parse(localStorage.getItem("tapdepth") || "{}");
+    const td0 = st[m] || Math.round(d * 1.5), ct0 = st.ct || "2.5";
     html = `<div class="card"><h2>${m} タップ下穴（並目）</h2>
-      ${svg(140, plate(30, 90) + hole(150, 30, w, 90) + th + txt(150, 22, `下穴 φ${s.tap}`) + txt(150, 134, `ねじ M${d}×${P}`))}
-      ${bigs([big("下穴径", "φ" + s.tap), big("ピッチ", P)])}
-      <div class="note">下穴径 ≒ 呼び径 − ピッチ。アルミ・樹脂、深いねじ、転造タップでは変えることがある（タップのメーカー推奨を見る）。</div></div>
-      ${list("タップ下穴（並目）", ["呼び", "ピッチ", "下穴径"], SCR_SIZES.map(x => [x, BOLT[x][0], SCR[x].tap]))}
-      ${src("<span class=\"tag\">未照合</span> 一般的な値（呼び径 − ピッチ）。")}`;
+      ${bigs([big("下穴径", "φ" + s.tap), big("ピッチ", P), big("下穴はねじ深さ＋", Math.round(3.5 * P * 100) / 100, "mm")])}
+      <div class="note">下穴の深さ＝ねじ深さ＋（食付き 2.5山＋余裕 1山）× ピッチ（スパイラルタップの場合。ドリル先端の円すい部は別）。<br>下穴径 ≒ 呼び径 − ピッチ。アルミ・樹脂、深いねじ、転造タップでは変えることがある（タップのメーカー推奨を見る）。</div></div>
+    <div class="card"><h2>止まり穴の下穴深さ</h2>
+      ${row("必要なねじ深さ（有効ねじ部）", "h_td", td0, "mm")}
+      ${sel("タップの種類（食付き）", "h_ct", [["2.5", "スパイラルタップ 2.5山（止まり穴の標準）"], ["1.5", "上げタップ #3 1.5山"], ["5", "中タップ #2・ポイントタップ 5山"], ["9", "先タップ #1 9山"]])}
+      <div id="h_tdres"></div></div>
+      ${list("タップ下穴（並目）", ["呼び", "ピッチ", "下穴径", "ねじ深さに足す量<br>スパイラル 3.5P", "ポイント・中 6P"], SCR_SIZES.map(x => [x, BOLT[x][0], SCR[x].tap, Math.round(3.5 * BOLT[x][0] * 100) / 100, Math.round(6 * BOLT[x][0] * 100) / 100]))}
+      ${src("下穴径は <span class=\"tag\">未照合</span> 一般的な値（呼び径 − ピッチ）。<br>下穴深さは OSG「タップの食付き部とは？」の考え方による：食付き部の長さ＝ピッチ×山数（スパイラル 2.5山、ポイント 5山、ハンドタップ #1 9山・#2 5山・#3 1.5山）、" +
+        "止まり穴の下穴深さは「有効ねじ深さ＋食付き部の長さ＋突出しセンタ＋余裕 1 ピッチ以上」で、ドリル先端の円すい部は含めない。ドリル先端の長さは先端角 118° として 0.3×下穴径で計算。")}`;
+    $("h_out").innerHTML = html;
+    $("h_td").value = td0; $("h_ct").value = ct0;
+    const upd = () => {
+      const td = parseFloat($("h_td").value), n = parseFloat($("h_ct").value), r = $("h_tdres");
+      const all = JSON.parse(localStorage.getItem("tapdepth") || "{}"); all[m] = $("h_td").value; all.ct = $("h_ct").value; localStorage.setItem("tapdepth", JSON.stringify(all));
+      if (!(td > 0)) { r.innerHTML = `<div class="note ng">ねじ深さを入れてください</div>`; return; }
+      const ch = n * P, tapD = td + ch, cyl = tapD + P, tip = 0.3 * s.tap, tot = cyl + tip;
+      const f = v => (Math.round(v * 10) / 10).toString();
+      // 断面図（深さ方向は寸法比）
+      const H = 150, sc = Math.min(110 / tot, 18 / s.tap * 3), y0 = 28, xw = Math.max(s.tap * sc, 14), dw = Math.max(d * sc, xw + 6), cx = 130;
+      const yTd = y0 + td * sc, yTap = y0 + tapD * sc, yCyl = y0 + cyl * sc, yTot = y0 + tot * sc;
+      let th = ""; for (let y = y0 + 3; y < yTd; y += Math.max(P * sc, 3)) th += `<line x1="${cx - dw / 2}" y1="${y}" x2="${cx - xw / 2}" y2="${y + 2}" stroke="#7a8794"/><line x1="${cx + dw / 2}" y1="${y}" x2="${cx + xw / 2}" y2="${y + 2}" stroke="#7a8794"/>`;
+      let ly = -99;
+      const dim = (y, t, c) => { const ty = Math.max(y, ly + 12); ly = ty;
+        return `<polyline points="${cx + dw / 2 + 4},${y} 196,${y} 202,${ty}" fill="none" stroke="${c}" stroke-dasharray="3 2"/><text x="206" y="${ty + 4}" font-size="10" fill="${c}">${t}</text>`; };
+      const pic = `<svg viewBox="0 0 300 ${Math.max(H, yTot + 40)}" style="width:100%;max-width:340px;display:block;margin:6px auto;background:#fafbf9;border-radius:8px">
+        <rect x="40" y="${y0}" width="150" height="${Math.max(H, yTot + 40) - y0 - 4}" fill="#c9d3dc" stroke="#7a8794"/>
+        <polygon points="${cx - xw / 2},${y0} ${cx + xw / 2},${y0} ${cx + xw / 2},${yCyl} ${cx},${yTot} ${cx - xw / 2},${yCyl}" fill="#fff"/>
+        <rect x="${cx - dw / 2}" y="${y0}" width="${(dw - xw) / 2}" height="${yTd - y0}" fill="#e8ecef"/><rect x="${cx + xw / 2}" y="${y0}" width="${(dw - xw) / 2}" height="${yTd - y0}" fill="#e8ecef"/>${th}
+        ${dim(yTd, "有効ねじ " + f(td), "#1f7a3a")}${dim(yTap, "タップ " + f(tapD), "#2b5d3a")}${dim(yCyl, "下穴 " + f(cyl), "#7a5200")}${dim(yTot, "先端 " + f(tot), "#7a8794")}
+        <text x="${cx}" y="${y0 - 8}" font-size="11" text-anchor="middle" fill="#2b5d3a">φ${s.tap}</text></svg>`;
+      r.innerHTML = pic + bigs([big("下穴深さ（円筒部）", f(cyl) + " 以上", "mm"), big("ねじ深さに足す量", Math.round((n + 1) * P * 100) / 100, "mm"), big("先端まで", f(tot), "mm")]) + `<table>
+        <tr><td>有効ねじ深さ</td><td class="v">${f(td)}</td></tr>
+        <tr><td>＋ 食付き（${n}山 × P${P}）</td><td class="v">${f(ch)}</td></tr>
+        <tr><td>＝ タップを入れる深さ</td><td class="v">${f(tapD)}</td></tr>
+        <tr><td>＋ 余裕 1 ピッチ</td><td class="v">${f(P)}</td></tr>
+        <tr><td><b>＝ 下穴深さ（円筒部）</b></td><td class="v"><b>${f(cyl)}</b></td></tr>
+        <tr><td>＋ ドリル先端（118°、0.3×φ${s.tap}）</td><td class="v">${f(tip)}</td></tr>
+        </table>
+        <div class="note">図面には「φ${s.tap} 深さ ${Math.ceil(cyl)}、${m} 深さ ${f(td)}」のように書くのが一般的（下穴深さは円筒部で指示）。
+        タップ先端に突出しセンタがあるときはその分も足す。切りくずが残りやすい・底をさらう工程が無いときは余裕を多めに。
+        ねじ深さの目安は、鋼 1d・鋳鉄 1.5d・アルミ 2d 以上（「ボルト長さ・かかり」と同じ考え方）。${n >= 5 ? '<br><b class="warn">食付きが長いタップは止まり穴では不完全ねじ部が長くなる。ポイントタップは本来通り穴用</b>' : ""}</div>`;
+    };
+    $("h_td").addEventListener("input", upd); $("h_ct").addEventListener("change", upd); upd();
+    return;
   } else {
     const w = s[sub], name = { fw: "平座金 並形", fws: "平座金 小形", sw: "ばね座金 2号" }[sub];
     const od = sub === "sw" ? w[3] : w[1], id = w[0], t = sub === "sw" ? w[2] : w[2], sc = 100 / od;
