@@ -95,6 +95,7 @@ const TOOLS = [
   { g: "calc", key: "motor", ic: "⚙", name: "モータ容量（ボールねじ）", sub: "必要トルク・回転数・慣性モーメント比" },
   { g: "mat", key: "alu", ic: "▤", name: "アルミ材の早見", sub: "A1050・A2017・A5052・A6061・A7075 など" },
   { g: "mat", key: "clear", ic: "▢", name: "透明材の早見", sub: "アクリル・ポリカ・塩ビ・PET の違いと選び方" },
+  { g: "mat", key: "stock", ic: "▥", name: "流通材料・曲げR", sub: "鉄・アルミの板厚・丸棒径、素材選び、曲げの最小R" },
   { g: "mat", key: "surf", ic: "◆", name: "表面処理の早見", sub: "めっき・黒染め・アルマイトなど 外観と機能" },
 ];
 
@@ -731,6 +732,140 @@ PAGES.clear = () => {
   採用する前にメーカーのカタログで確かめてください。ガラスは入れていません。</div>`;
 };
 CALC.clear = () => {};
+
+// ===== 流通材料（板厚・棒径）と曲げ R（2026-12-14 に販売店・メーカー資料から） =====
+const STOCK = {
+  ss: { name: "鉄板 SS400（黒皮）", kind: "plate",
+    list: [1.6, 2.3, 3.2, 4.5, 6, 9, 12, 16, 19, 22, 25, 28, 32, 36, 40, 45, 50],
+    hot: [3.2, 4.5, 6, 9, 12, 16, 19, 22, 25],
+    tol: [[1.6, 0.18], [2, 0.19], [2.5, 0.20], [3.15, 0.22], [4, 0.24], [5, 0.45], [6.3, 0.50], [16, 0.55], [25, 0.65], [40, 0.70], [63, 0.80], [100, 0.90]], allow: 1.0, // [この厚さ未満, ±公差]
+    note: "JIS G 3193 の標準厚さのうち、定尺在庫で見かけやすいのは 3.2・4.5・6・9・12・16・19・22・25（太字）。<b>t3.0 は規格に無い</b>（t3.2 から削ることになる）。板の大きさはサブロク 914×1829、シハチ 1219×2438、ゴトー 1524×3048。降伏点は 16・40 mm を超えると下がる。3.2 以下の薄板は SPCC・SPHC が一般的。",
+    src: "標準厚さ・在庫の傾向・公差：ミスミ meviy「SS400 の標準板厚・公差一覧」（JIS G 3193）。" },
+  spcc: { name: "薄板 SPCC・SPHC", kind: "plate",
+    list: [0.4, 0.5, 0.6, 0.7, 0.8, 1, 1.2, 1.6, 2, 2.3, 2.6, 3.2, 4.5], hot: [0.8, 1, 1.2, 1.6, 2, 2.3, 3.2],
+    note: "SPCC（冷間圧延、表面がきれい・寸法精度がよい）：0.4〜3.2。SPHC（熱間圧延、黒皮）：1.6・2.3・2.6・3.2・4.5 が標準寸法。カバー・筐体などの板金に使う。",
+    src: "ミスミ meviy「SPHC とは？ SPCC との違い」の標準寸法。" },
+  a5052: { name: "アルミ板 A5052", kind: "plate", allow: 0.5,
+    list: [0.5, 0.8, 1, 1.2, 1.5, 1.6, 2, 2.3, 2.5, 3, 3.2, 4, 5, 6, 7, 8, 9, 10, 12, 15, 16, 18, 20, 22, 25, 30, 32, 35, 36, 40, 45, 50, 55, 60, 65, 70, 75, 80, 90, 100, 120, 150, 200, 250, 300],
+    note: "板金にも削り出しにも使う定番。1〜10 mm は 1 mm 刻みに近く、厚板は 5 mm 刻み程度で 300 mm 超まである。定尺は 1000×2000、1250×2500、1525×3050。",
+    src: "アルミテック「A5052 板 切断販売規格寸法」（販売店の在庫。100 mm 以上は一部を省略）。" },
+  a2017: { name: "アルミ板 A2017", kind: "plate", allow: 0.5,
+    list: [1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 20, 22, 25, 28, 30, 32, 35, 38, 40, 42, 45, 48, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 110, 120, 130, 140, 150],
+    note: "削り出しの機械部品・治具向け。曲げには向かない。", src: "アルミテック「A2017 板」規格表（一部省略）。" },
+  a5083: { name: "アルミ板 A5083", kind: "plate", allow: 0.5,
+    list: [2, 2.5, 3, 4, 5, 6, 8, 10, 12, 15, 16, 18, 20, 22, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 110, 120, 130, 150, 160],
+    note: "治具ベース・大型プレート向けの厚板。", src: "アルミテック「A5083 板」規格表。" },
+  a6061: { name: "アルミ板 A6061", kind: "plate", allow: 0.5,
+    list: [0.5, 0.8, 1, 1.5, 1.6, 2, 3, 4, 5, 8, 10, 12, 15, 18, 20, 22, 25, 28, 30, 32, 35, 38, 40, 42, 45, 48, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 110, 120, 130, 140, 150],
+    note: "構造用。T6 は曲げ R を大きく取る必要がある。", src: "アルミテック「A6061 板」規格表（一部省略）。" },
+  a7075: { name: "アルミ板 A7075", kind: "plate", allow: 0.5,
+    list: [4, 5, 6, 11, 12, 15, 17, 20, 21, 25, 26, 30, 31, 35, 36, 40, 41, 45, 46, 50, 52, 55, 57, 60, 62, 65, 67, 70, 72, 80, 82, 90, 92, 100, 102, 150],
+    note: "<b>11・21・26 のように「仕上げ寸法＋1 mm」の厚さでも売られている</b>（削って 10・20・25 に仕上げる用）。高価なので必要な厚さで選ぶ。", src: "アルミテック「A7075 板」規格表。" },
+  s45c: { name: "丸棒 S45C（黒皮）", kind: "bar", allow: 1.0,
+    list: [6, 9, 13, 16, 19, 22, 25, 28, 32, 36, 38, 42, 44, 48, 50, 60, 80, 100, 110, 120, 150, 200],
+    note: "販売店の在庫の一例。細い径（φ25 以下）はミガキ材で代用することが多い。黒皮は削り代を見る。", src: "関根鋼管「S45C 黒皮丸棒 サイズ表」。" },
+  ssbar: { name: "丸棒 SS400（黒皮）", kind: "bar", allow: 1.0,
+    list: [6, 9, 12, 13, 16, 19, 22, 25, 28, 32, 36, 38, 42, 44, 48, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200],
+    note: "溶接に向く（S45C は溶接に向かない）。径の精度が要るならミガキ材（価格は 2 倍程度以上）。", src: "小西鋼材「SS400 黒皮鋼材サイズ表」（JIS G 3191）。" },
+  albar: { name: "丸棒 アルミ", kind: "bar", allow: 0.5,
+    list: [5, 6, 8, 10, 12, 13, 14, 15, 16, 18, 20, 22, 25, 28, 30, 32, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 110, 120, 130, 150, 160, 180, 200, 250, 300],
+    note: "φ60 くらいまでは <b>ほぼ 1 mm 刻み</b>で市販品がある（ここでは主な径だけ表示）。材種（A2017・A5056・A6061 など）で在庫の径が違う。", src: "アルミテック「アルミ丸棒 市販品 規格寸法表」（φ2〜500）。" },
+  fb: { name: "平鋼（フラットバー）SS400", kind: "fb",
+    fb: { 3: [13, 16, 19, 22, 25, 32, 38, 50], 4.5: [13, 16, 19, 25, 32, 38, 50, 65, 75, 100], 6: [13, 16, 19, 22, 25, 32, 38, 44, 50, 65, 75, 90, 100, 125, 150, 200],
+      9: [16, 19, 22, 25, 32, 38, 44, 50, 65, 75, 90, 100, 125, 150, 200, 250], 12: [25, 32, 38, 44, 50, 65, 75, 90, 100, 125, 150, 180, 200, 250],
+      16: [25, 32, 38, 44, 50, 65, 75, 90, 100, 125, 150, 180, 200, 250], 19: [25, 32, 38, 44, 50, 65, 75, 90, 100, 125, 150, 200, 250],
+      22: [32, 38, 50, 65, 75, 90, 100, 125, 150, 200], 25: [32, 38, 50, 65, 75, 90, 100, 125, 150, 200], 28: [50, 65, 75, 100], 32: [50, 65, 75, 100, 125, 150], 38: [50, 65, 75, 100] },
+    note: "表記は「厚さ×幅」（例 SS 9×50）。角鋼（SS400）は 9.52・13・16・19・22・25・32・38・50・65・75・100 角。", src: "小西鋼材「SS400 黒皮鋼材サイズ表」（平鋼 JIS G 3194、角鋼 JIS G 3191）。" },
+};
+const STOCK_GRP = [["plate", "鉄の板", ["ss", "spcc"]], ["aplate", "アルミの板", ["a5052", "a2017", "a5083", "a6061", "a7075"]], ["bar", "丸棒", ["s45c", "ssbar", "albar"]], ["fb", "平鋼・角鋼", ["fb"]], ["bend", "曲げ R", []]];
+// 曲げの最小内 R（板厚の何倍か）。鉄・SUS・A5052 は板厚の区分ごと、アルミの質別は 1.6／3.2／6.4 mm の値
+const BEND = [
+  { n: "SPCC（鉄の薄板）", by: "band", b: [[1.0, "0.5t"], [3.0, "1.0t"], [99, "1.5t〜"]], src: "m" },
+  { n: "SUS304", by: "band", b: [[1.0, "1.0t"], [3.0, "1.0t〜1.5t"], [99, "1.5t〜"]], src: "m" },
+  { n: "A5052（一般）", by: "band", b: [[1.0, "0.5t〜1.0t"], [3.0, "1.0t〜1.5t"], [99, "1.5t〜2.0t"]], src: "m" },
+  { n: "A1100-O・A5005-O・A3003-O", by: "al", v: ["0t", "0t", "1t"] },
+  { n: "A5052-O・A6061-O", by: "al", v: ["0t", "0.5〜1t", "1〜1.5t"] },
+  { n: "A5052-H32・A3003-H14", by: "al", v: ["1t", "0.5〜1.5t", "1〜1.5t"] },
+  { n: "A5052-H34・A1100-H16・A7075-O", by: "al", v: ["0〜1.5t", "1〜2t", "1.5〜2.5t"] },
+  { n: "A6061-T4・A3003-H16", by: "al", v: ["1〜1.5t", "1.5t", "3t"] },
+  { n: "A6061-T6・A5052-H36・A1100-H18", by: "al", v: ["1.5t", "2.5t", "3.5t"] },
+];
+PAGES.stock = () => {
+  const st = JSON.parse(localStorage.getItem("stock") || "{}");
+  $("app").innerHTML = `<div class="card"><h2>見たいもの</h2>
+    <div class="seg chips" id="k_g">${STOCK_GRP.map(g => `<button data-v="${g[0]}">${g[1]}</button>`).join("")}</div>
+    <div class="seg chips" id="k_m"></div></div><div id="k_out"></div>`;
+  window.__stk = { g: st.g || "plate", m: st.m || "ss", fin: st.fin || "", bn: st.bn || 0, bt: st.bt || "2" };
+};
+CALC.stock = () => {
+  const S = window.__stk, save = () => localStorage.setItem("stock", JSON.stringify(S));
+  const grp = STOCK_GRP.find(g => g[0] === S.g) || STOCK_GRP[0];
+  if (grp[2].length && !grp[2].includes(S.m)) S.m = grp[2][0];
+  document.querySelectorAll("#k_g button").forEach(b => { b.classList.toggle("on", b.dataset.v === S.g); b.onclick = () => { S.g = b.dataset.v; save(); CALC.stock(); }; });
+  $("k_m").innerHTML = grp[2].length > 1 ? grp[2].map(k => `<button data-v="${k}">${STOCK[k].name}</button>`).join("") : "";
+  document.querySelectorAll("#k_m button").forEach(b => { b.classList.toggle("on", b.dataset.v === S.m); b.onclick = () => { S.m = b.dataset.v; save(); CALC.stock(); }; });
+  const f = v => String(Math.round(v * 100) / 100);
+  const src = t => `<details class="card note"><summary style="cursor:pointer">出典と注意</summary><div style="margin-top:6px">${t}</div></details>`;
+
+  if (S.g === "bend") {
+    const b = BEND[S.bn] || BEND[0];
+    $("k_out").innerHTML = `<div class="card"><h2>曲げの最小 R（内側）</h2>
+      ${sel("材質・質別", "k_bn", BEND.map((x, i) => [i, x.n]))}
+      ${row("板厚", "k_bt", S.bt, "mm")}<div id="k_bres"></div></div>
+      <div class="card note">R は<b>内 R</b> で指示する（金型の先の R が内 R になる）。表の値より小さい R は外側が割れやすい。めっき・塗装後に曲げるなら 1.2〜1.5 倍に。
+      圧延方向と平行に曲げると割れやすいので、R が小さいときは曲げ線を圧延方向と直角にする。A2017・A7075-T6 は表に無く、曲げには向かない（削り出しにする）。</div>
+      ${src("鉄（SPCC）・SUS304・A5052（一般）：機械設計Map「板金曲げ加工での最小曲げ半径一覧」の目安。<br>アルミの質別ごとの値：日本アルミニウム協会の表（冷間 90° 曲げの最小曲げ半径、板厚 1.6／3.2／6.4 mm）を、ものづくり技術百科の抜粋から。表は複数の材料が 1 行にまとめられている。<br>実際に曲げられる R は板金屋の金型で決まるので、図面にする前に加工先に確かめてください。")}`;
+    $("k_bn").value = S.bn; $("k_bt").value = S.bt;
+    const upd = () => {
+      S.bn = +$("k_bn").value; S.bt = $("k_bt").value; save();
+      const x = BEND[S.bn], t = parseFloat(S.bt), r = $("k_bres");
+      if (!(t > 0)) { r.innerHTML = `<div class="note ng">板厚を入れてください</div>`; return; }
+      let ratio, basis;
+      if (x.by === "band") { const e = x.b.find(e => t <= e[0]); ratio = e[1]; basis = `板厚 ${e[0] === 99 ? "3.2 以上" : e[0] === 1 ? "1.0 以下" : "1.2〜3.0"} の区分`; }
+      else { const i = t <= 1.6 ? 0 : t <= 3.2 ? 1 : 2; ratio = x.v[i]; basis = `板厚 ${[1.6, 3.2, 6.4][i]} mm の値${t > 6.4 ? "（6.4 を超える厚さは表に無い。もっと大きく取る）" : ""}`; }
+      const nums = ratio.replace(/t|〜$/g, "").split("〜").map(parseFloat);
+      const rmin = nums[0] * t, rmax = (nums[1] ?? nums[0]) * t;
+      r.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+        <div style="flex:1;min-width:110px;background:#f3f7f4;border-radius:10px;padding:8px 10px"><div class="note" style="margin:0">最小 内R（板厚の倍率）</div><div style="font-size:24px;font-weight:700;color:var(--main)">${ratio}</div></div>
+        <div style="flex:1;min-width:110px;background:#f3f7f4;border-radius:10px;padding:8px 10px"><div class="note" style="margin:0">t${f(t)} のとき</div><div style="font-size:24px;font-weight:700;color:var(--main)">R${f(rmin)}${rmax > rmin ? "〜" + f(rmax) : ""}${/〜$/.test(ratio) ? " 以上" : ""}</div></div></div>
+        <div class="note">${basis}。幅がある値は、大きい方を取ると安全。</div>`;
+    };
+    $("k_bn").addEventListener("change", upd); $("k_bt").addEventListener("input", upd); upd();
+    return;
+  }
+
+  const s = STOCK[S.m];
+  if (s.kind === "fb") {
+    $("k_out").innerHTML = `<div class="card"><h2>${s.name}</h2><div style="overflow-x:auto"><table>
+      <tr><th>厚さ</th><th>幅（mm）</th></tr>${Object.keys(s.fb).sort((a, b) => a - b).map(t => `<tr><td class="v"><b>${t}</b></td><td>${s.fb[t].join("・")}</td></tr>`).join("")}</table></div>
+      <div class="note">${s.note}</div></div>${src(s.src + "販売店の在庫の一例で、店によって扱いが違います。")}`;
+    return;
+  }
+  const unit = s.kind === "bar" ? "径" : "厚さ", pre = s.kind === "bar" ? "φ" : "t";
+  $("k_out").innerHTML = `<div class="card"><h2>${s.name}　手に入る${unit}</h2>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0">${s.list.map(v => `<span data-v="${v}" style="padding:5px 9px;border-radius:8px;border:1px solid var(--line);font-size:14px;${s.hot && s.hot.includes(v) ? "font-weight:700;background:#e7f1e9;border-color:#9cc3a6" : "background:#fff"}">${pre}${v}</span>`).join("")}</div>
+      ${s.hot ? `<div class="note">緑の太字は在庫で特によく見る${unit}</div>` : ""}<div class="note" style="margin-top:6px">${s.note}</div></div>
+    ${s.allow ? `<div class="card"><h2>仕上げ寸法から素材を選ぶ</h2>
+      ${row(`仕上げの${unit}`, "k_fin", S.fin, "mm")}${row("削り代（片側）", "k_al", s.allow, "mm")}<div id="k_res"></div></div>` : ""}
+    ${src(s.src + "<br>販売店の在庫の一例で、メーカー・問屋の都合で変わります。注文前に在庫を確かめてください。" + (s.allow ? "<br>削り代の初期値（黒皮 1.0 mm、アルミ 0.5 mm／片側）は Claude の目安で、平面度・反り・部品の大きさで変わります。" : ""))}`;
+  if (!s.allow) return;
+  const upd = () => {
+    S.fin = $("k_fin").value; save();
+    const fin = parseFloat(S.fin), al = parseFloat($("k_al").value), r = $("k_res");
+    document.querySelectorAll("#k_out span[data-v]").forEach(e => e.style.outline = "");
+    if (!(fin > 0) || !(al >= 0)) { r.innerHTML = `<div class="note">仕上げの${unit}を入れると、削り出せる一番小さい素材が出ます</div>`; return; }
+    const tolOf = v => { if (!s.tol) return 0; const e = s.tol.find(e => v < e[0]); return e ? e[1] : s.tol[s.tol.length - 1][1]; };
+    const pick = s.list.find(v => v - tolOf(v) - 2 * al >= fin - 1e-9);
+    if (!pick) { r.innerHTML = `<div class="note ng">この一覧には足りる${unit}がありません</div>`; return; }
+    const tl = tolOf(pick), minStock = pick - tl;
+    const el = document.querySelector(`#k_out span[data-v="${pick}"]`); if (el) el.style.outline = "3px solid var(--main)";
+    r.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+      <div style="flex:1;min-width:110px;background:#f3f7f4;border-radius:10px;padding:8px 10px"><div class="note" style="margin:0">選ぶ素材</div><div style="font-size:24px;font-weight:700;color:var(--main)">${pre}${pick}</div></div>
+      <div style="flex:1;min-width:110px;background:#f3f7f4;border-radius:10px;padding:8px 10px"><div class="note" style="margin:0">片側の削り代（最小）</div><div style="font-size:24px;font-weight:700;color:var(--main)">${f((minStock - fin) / 2)}<span style="font-size:13px;font-weight:400"> mm</span></div></div></div>
+      <div class="note">必要な素材 ≧ 仕上げ ${f(fin)} ＋ 削り代 ${f(al)}×2${tl ? ` ＋ 板厚の公差 ${f(tl)}（素材がいちばん薄いとき ${f(minStock)}）` : ""}。${s.tol ? "公差は JIS G 3193（幅 1600 mm 未満）。" : ""}</div>`;
+  };
+  $("k_fin").addEventListener("input", upd); $("k_al").addEventListener("input", upd); upd();
+};
 
 // ===== ねじ穴・座金（ボルト穴・座ぐり・皿穴・下穴・座金）。2026-12-14 に照合、未照合の所はページに表示 =====
 const SCR_SIZES = ["M3", "M4", "M5", "M6", "M8", "M10", "M12", "M16", "M20", "M24", "M30"];
