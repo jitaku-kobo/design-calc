@@ -261,9 +261,10 @@ PAGES.blen = () => {
     ${row("ねじ部の長さ b", "l_b", "", "mm（全ねじなら空欄）")}
   </div>
   <div class="card"><h2>座金と締結する板</h2>
-    ${row("平座金の厚さ", "l_w1", 1.6, "mm（なしは 0）")}
-    ${row("ばね座金の厚さ", "l_w2", 2.0, "mm（なしは 0）")}
-    <div class="seg"><button id="l_wdef">座金の厚さを呼びの目安値にする</button></div>
+    ${["w1:平座金", "w2:ばね座金"].map(x => { const [k, n] = x.split(":"); return `
+    <div style="font-size:14px;margin-top:8px">${n} <span class="u note" id="l_${k}t"></span></div>
+    <input type="hidden" id="l_${k}" value="1">
+    <div class="seg" data-for="l_${k}"><button data-v="1">あり</button><button data-v="0">なし</button></div>`; }).join("")}
     ${row("板の厚さ（合計）", "l_t", 10, "mm")}
     ${row("座ぐりの深さ", "l_cb", 0, "mm（頭が沈む分。なしは 0）")}
   </div>
@@ -278,13 +279,21 @@ PAGES.blen = () => {
   必要なかかりしろは、めねじの材料ごとの一般的な目安（鋼 1d、鋳鉄 1.5d、アルミ 2d）。
   底付きは、ボルトの先端と「有効ねじ深さ」「下穴深さ」の差で判定しています。<br>
   <b>前提と限界</b>：ボルトの長さ・板厚・ねじ深さの公差は入っていません（ぎりぎりの時は公差分の余裕を見てください）。
-  座金の厚さは目安なので、使う座金の値に直してください。ナットで締める通しボルトは対象外です。</div>`;
+  座金の厚さはねじの呼びごとの目安値（平座金 JIS B 1256 並形、ばね座金 JIS B 1251 2号 を想定・未照合）で、厚さの手入力はできません。ナットで締める通しボルトは対象外です。</div>`;
   $("l_m").value = "M8";
-  $("l_wdef").onclick = () => { const w = WASHER[$("l_m").value]; $("l_w1").value = w[0]; $("l_w2").value = w[1]; CALC.blen(); saveInputs("blen"); };
+  document.querySelectorAll(".seg[data-for] button").forEach(btn => btn.onclick = () => {
+    $(btn.parentNode.dataset.for).value = btn.dataset.v; CALC.blen(); saveInputs("blen");
+  });
 };
 CALC.blen = () => {
   const m = $("l_m").value, d = parseFloat(m.slice(1)), P = BOLT[m][0];
-  const L = num("l_L"), w = (num("l_w1") || 0) + (num("l_w2") || 0), t = num("l_t"), cb = num("l_cb") || 0;
+  // 座金はねじの呼びに連動（あり／なしだけ選ぶ）
+  const [w1std, w2std] = WASHER[m];
+  const w1 = $("l_w1").value === "0" ? 0 : w1std, w2 = $("l_w2").value === "0" ? 0 : w2std;
+  document.querySelectorAll(".seg[data-for] button").forEach(btn => btn.classList.toggle("on", $(btn.parentNode.dataset.for).value === btn.dataset.v));
+  $("l_w1t").textContent = `t${w1std} mm（${m} の目安）`;
+  $("l_w2t").textContent = `t${w2std} mm（${m} の目安）`;
+  const L = num("l_L"), w = w1 + w2, t = num("l_t"), cb = num("l_cb") || 0;
   const grip = w + t - cb; // 頭の座面からめねじの入口まで
   const td = num("l_td"), dd = num("l_dd"), need = d * parseFloat($("l_mat").value);
   const b = num("l_b");
@@ -324,7 +333,7 @@ CALC.blen = () => {
     </table>
     <div style="margin-top:10px"><b>この条件で使える標準長さ</b>：${rec}</div>
     <div class="note">条件：かかりしろが必要量以上、先端が有効ねじ深さより 1P 以上手前、下穴の底に当たらない</div>
-    ${drawBolt(d, P, L, num("l_w1") || 0, num("l_w2") || 0, t, cb, td, dd, b)}`;
+    ${drawBolt(d, P, L, w1, w2, t, cb, td, dd, b)}`;
 };
 // 断面図（縦向き。上が頭）
 function drawBolt(d, P, L, w1, w2, t, cb, td, dd, b) {
