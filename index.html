@@ -1709,6 +1709,35 @@ PAGES.key = () => {
   滑動形の公差（H9・D10）と幅の公差の数値は、はめあいのページと同じ IT 表から計算しています。<b>キーの長さの範囲と標準の長さは Claude の知識で、未照合</b>です。
   軸径は「適応する軸径」の参考値で、トルクが大きいときはキーのせん断・面圧を確かめてください。</div>`;
 };
+// キーとキー溝の断面図（寸法の関係を示す模式図。縮尺は合わせない）
+function keySvg(b, h, t1, t2, d) {
+  const cx = 190, cy = 175, R = 95, RH = 135, x1 = 164, x2 = 216, top = cy - R;
+  const yT2 = 56, yT1 = 106, yK = 60, yC = cy - Math.sqrt(R * R - 26 * 26), bot = cy + R;
+  const C = "#2b5d3a", f1 = v => fmt(v, 1);
+  const dim = (xa, ya, xb, yb) => `<line x1="${xa}" y1="${ya}" x2="${xb}" y2="${yb}" stroke="${C}" stroke-width="1.2" marker-start="url(#ka)" marker-end="url(#ka)"/>`;
+  const ext = (xa, ya, xb, yb) => `<line x1="${xa}" y1="${ya}" x2="${xb}" y2="${yb}" stroke="${C}" stroke-width="0.7" opacity="0.7"/>`;
+  const tx = (x, y, t, a = "middle", w = 700) => `<text x="${x}" y="${y}" text-anchor="${a}" font-size="13" font-weight="${w}" fill="${C}" paint-order="stroke" stroke="#fff" stroke-width="3">${t}</text>`;
+  return `<svg viewBox="0 0 400 320" style="width:100%;max-width:440px;display:block;margin:0 auto" font-family="sans-serif">
+    <defs><marker id="ka" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="${C}"/></marker></defs>
+    <circle cx="${cx}" cy="${cy}" r="${RH}" fill="#dfe5ec" stroke="#7a8794"/>
+    <circle cx="${cx}" cy="${cy}" r="${R}" fill="#c9d6cc" stroke="#5f6f63"/>
+    <rect x="${x1}" y="${yT2}" width="${x2 - x1}" height="${yT1 - yT2}" fill="#fff" stroke="#5f6f63"/>
+    <rect x="${x1 + 2}" y="${yK}" width="${x2 - x1 - 4}" height="${yT1 - yK}" fill="#f2c94c" stroke="#8a6d00"/>
+    <path d="M${x1} ${yC} A${R} ${R} 0 0 1 ${x2} ${yC}" fill="none" stroke="#5f6f63" stroke-dasharray="3 3"/>
+    <text x="${cx}" y="${yK + 15}" text-anchor="middle" font-size="11" fill="#6b5300">キー</text>
+    <text x="${cx}" y="${cy + 30}" text-anchor="middle" font-size="13" fill="#3d4d40">軸</text>
+    <text x="${cx}" y="${cy + 120}" text-anchor="middle" font-size="12" fill="#55606b">穴（ハブ）</text>
+    ${ext(x1, yT2, x1, 14)}${ext(x2, yT2, x2, 14)}${dim(x1, 20, x2, 20)}${tx(cx, 12, `b = ${b}`)}
+    ${ext(x1, yK, 132, yK)}${ext(x1, yT1, 132, yT1)}${dim(138, yK, 138, yT1)}${tx(132, (yK + yT1) / 2 + 4, `h = ${h}`, "end")}
+    ${ext(x2, yT2, 252, yT2)}${ext(x2, yC, 252, yC)}${ext(x2, yT1, 252, yT1)}
+    ${dim(246, yT2, 246, yC)}${tx(254, (yT2 + yC) / 2 + 4, `t2 = ${f1(t2)}`, "start")}
+    ${dim(246, yC, 246, yT1)}${tx(254, (yC + yT1) / 2 + 5, `t1 = ${f1(t1)}`, "start")}
+    ${ext(x1, yT1, 22, yT1)}${ext(cx, bot, 22, bot)}${dim(30, yT1, 30, bot)}${tx(36, (yT1 + bot) / 2, `d − t1`, "start")}${tx(36, (yT1 + bot) / 2 + 16, `= ${f1(d - t1)}`, "start", 400)}
+    ${ext(x2, yT2, 378, yT2)}${ext(cx, bot, 378, bot)}${dim(370, yT2, 370, bot)}${tx(364, (yT2 + bot) / 2 + 30, `d + t2`, "end")}${tx(364, (yT2 + bot) / 2 + 46, `= ${f1(d + t2)}`, "end", 400)}
+    ${dim(cx - R + 1, cy + 55, cx + R - 1, cy + 55)}${tx(cx, cy + 50, `d = ${d}`)}
+  </svg>
+  <div class="note">点線は軸の外周（＝穴の内周）。t1・t2 はこの線から溝の底までの深さで、t1 ＋ t2 がキーの高さ h より大きいので、キーの上にすきまができます。図は寸法の関係を示すもので、縮尺は合っていません。</div>`;
+}
 CALC.key = () => {
   const d = num("ky_d"), t = $("ky_t").value, L = num("ky_L"), o = $("ky_out");
   const k = KEYS.find(k => d > k[2] && d <= k[3]);
@@ -1724,6 +1753,7 @@ CALC.key = () => {
       ${!inR ? `<tr><td colspan="2" class="warn">長さ ${L} はこの呼びの範囲（${k[8]}〜${k[9]}）の外です</td></tr>` : !std ? `<tr><td colspan="2" class="warn">長さ ${L} は標準の長さではありません（近いもの：${KEY_L.filter(x => x >= k[8] && x <= k[9]).reduce((a, x) => Math.abs(x - L) < Math.abs(a - L) ? x : a)}）</td></tr>` : ""}`;
   }
   o.innerHTML = `
+  <div class="card"><h2>どこの寸法か（断面図）</h2>${keySvg(b, h, t1, t2, d)}</div>
   <div class="card"><h2>キー</h2>
     <div class="big">${b} × ${h}</div>
     <table style="margin-top:6px">
