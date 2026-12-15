@@ -81,7 +81,7 @@ function sel(label, id, opts, unit = "") {
 }
 
 const GROUPS = [
-  { key: "screw", ic: "🔩", name: "ボルト・ねじ" },
+  { key: "screw", ic: "🔩", name: "ボルト・ねじ・キー" },
   { key: "calc", ic: "∑", name: "計算" },
   { key: "mat", ic: "▤", name: "材料・表面処理" },
 ];
@@ -90,14 +90,14 @@ const TOOLS = [
   { g: "screw", key: "bolt", ic: "🔩", name: "ボルト締付", sub: "締付トルク ⇄ 軸力、強度区分ごとの目安" },
   { g: "screw", key: "blen", ic: "↧", name: "ボルト長さ・かかり", sub: "かかりしろ・底付き・使える長さ" },
   { g: "screw", key: "hole", ic: "⌀", name: "ねじ穴・座金", sub: "通し穴・座ぐり・皿穴・タップ下穴・座金" },
+  { g: "screw", key: "key", ic: "▬", name: "平行キー・キー溝", sub: "軸径からキーの呼び・溝の深さと公差（JIS B 1301）" },
   { g: "calc", key: "bearing", ic: "◎", name: "軸受寿命", sub: "基本定格寿命 L10・時間寿命" },
   { g: "calc", key: "cyl", ic: "▭", name: "エアシリンダ", sub: "搬送重量で OK/NG・推力・空気消費量" },
   { g: "calc", key: "motor", ic: "⚙", name: "モータ容量（ボールねじ）", sub: "必要トルク・回転数・慣性モーメント比" },
   { g: "calc", key: "beam", ic: "⌒", name: "はり・たわみ・断面性能", sub: "断面二次モーメント・曲げモーメント・たわみ・座屈・ねじり" },
+  { g: "calc", key: "mass", ic: "⚖", name: "質量計算", sub: "材質と形・寸法から質量（板・丸棒・パイプ・形鋼）" },
   { g: "calc", key: "cvy", ic: "⛓", name: "ケーブルベア専有率", sub: "配線の径と本数から専有率と OK/NG" },
-  { g: "mat", key: "alu", ic: "▤", name: "アルミ材の早見", sub: "A1050・A2017・A5052・A6061・A7075 など" },
-  { g: "mat", key: "clear", ic: "▢", name: "透明材の早見", sub: "アクリル・ポリカ・塩ビ・PET の違いと選び方" },
-  { g: "mat", key: "stock", ic: "▥", name: "流通材料・曲げR", sub: "鉄・アルミの板厚・丸棒径、素材選び、曲げの最小R" },
+  { g: "mat", key: "mat", ic: "▤", name: "材料の早見（特性・流通寸法）", sub: "鉄鋼・ステンレス・アルミ・透明樹脂、素材選び、曲げR" },
   { g: "mat", key: "surf", ic: "◆", name: "表面処理の早見", sub: "めっき・黒染め・アルマイトなど 外観と機能" },
 ];
 
@@ -107,6 +107,7 @@ function go(key) {
 function render() {
   let key = location.hash.slice(1);
   if (key === "scr") key = "hole"; // 統合前の「ボルト穴・座ぐり・座金」
+  if (key === "alu" || key === "clear" || key === "stock") { window.__matGo = key === "alu" ? "al" : key === "clear" ? "clear" : null; key = "mat"; } // 統合前の材料3ページ
   const t = TOOLS.find(t => t.key === key);
   $("back").style.display = t ? "block" : "none";
   $("title").textContent = t ? t.name : "設計計算ポケット";
@@ -646,37 +647,6 @@ const ALU = [
     pt: "アルミで最も強い部類（軟鋼を上回り、一部の鋼に近い）。削りやすい", use: "高強度部品、ロボットアーム、航空機部品、スポーツ用品、試作金型",
     caut: "高価。溶接できない。応力腐食割れに注意（引張応力がかかった状態で腐食環境に置かない）。耐食性はよくないので表面処理を前提にする" },
 ];
-PAGES.alu = () => {
-  const th = "padding:6px 6px;white-space:nowrap;border-bottom:1px solid #ddd";
-  $("app").innerHTML = `
-  <div class="card"><h2>強さの比較（代表値）</h2>
-    <div style="overflow-x:auto"><table>
-      <tr><th style="${th}">材種</th><th style="${th}">質別</th><th style="${th}">引張強さ</th><th style="${th}">耐力</th><th style="${th}">硬さ HB</th><th style="${th}">比重</th></tr>
-      ${ALU.map(a => `<tr><td><b>${a.n}</b></td><td>${a.temper}</td><td class="v">${a.ts}</td><td class="v">${a.ys}</td><td class="v">${a.hb}</td><td class="v">${a.rho}</td></tr>`).join("")}
-    </table></div>
-    <div class="note">単位：MPa（N/mm²）。参考：SS400 は引張 400 以上・降伏 245 以上（厚さ 16 以下）</div>
-    ${ALU.map(a => `<div style="display:grid;grid-template-columns:62px 1fr;align-items:center;gap:6px;font-size:12px;margin:3px 0">
-      <span>${a.n}</span><div class="bar" style="margin:0;height:14px"><div style="left:0;width:${a.ts / 6}%;background:#9bb3c9"></div><div style="left:0;width:${a.ys / 6}%;background:#2b5d3a"></div></div></div>`).join("")}
-    <div class="note">濃い緑＝耐力、薄い青＝引張強さ</div>
-  </div>
-  <div id="a_out"></div>
-  <div class="card note"><b>全部に共通</b>：ヤング率は約 70 GPa（鋼の約 1/3）で、材種を変えてもほぼ同じです。
-  強い材種に変えても<b>たわみは減りません</b>（たわみを減らすには断面を大きくする）。線膨張係数は約 23×10⁻⁶/K で、鋼の約 2 倍です。<br>
-  <b>前提と限界</b>：数値はよく使われる質別での代表値（目安）で、JIS の規格値（最小値）ではありません。
-  2017・2024・5052・5083（強度）・6061・6063・7075 は、表面処理メーカーの一般資料（標準機械的性質）と一致を確認（2026-12-14）。A1050 と 5083 の硬さ、比重は未照合です。
-  板厚・質別・メーカーで変わるので、強度計算はミルシートや JIS の規格値で行ってください。評価（●）は Claude がまとめた相対評価です。</div>`;
-  $("a_out").innerHTML = ALU.map(a => `
-  <details class="card"><summary style="display:flex;gap:10px;align-items:center;cursor:pointer;list-style:none">
-    <span style="flex:1"><b>${a.n}</b> <span class="note">${a.nick}</span><br><span class="note">${a.pt}</span></span>
-    <span class="note" style="text-align:right;white-space:nowrap">切削 ${stars(a.mach)}<br>溶接 ${stars(a.weld)}<br>耐食 ${stars(a.corr)}<br>アルマイト ${stars(a.ano)}<br>安さ ${stars(a.cost)}</span>
-  </summary>
-  <table style="margin-top:8px">
-    <tr><td style="width:84px">代表値</td><td>${a.temper}：引張 ${a.ts} MPa、耐力 ${a.ys} MPa、HB ${a.hb}、比重 ${a.rho}</td></tr>
-    <tr><td>主な用途</td><td>${a.use}</td></tr>
-    <tr><td class="warn">注意</td><td>${a.caut}</td></tr>
-  </table></details>`).join("");
-};
-CALC.alu = () => {};
 
 // ===== 透明材の早見（参考値。モノタロウ・ミスミ meviy の資料と照らした値、2026-12-14） =====
 const CLEAR = [
@@ -699,41 +669,6 @@ const CLEAR = [
     use: "曲げたカバー、真空成形品、食品に触れる部品、包装",
     caut: "熱に弱い（使用温度 55℃ くらいまで）。耐候性はやや低い" },
 ];
-PAGES.clear = () => {
-  const th = "padding:6px 6px;white-space:nowrap;border-bottom:1px solid #ddd";
-  $("app").innerHTML = `
-  <div class="card"><h2>選び方の目安</h2>
-    <table style="font-size:14px">
-      <tr><td style="width:42%"><b>人や物が当たる・安全カバー</b></td><td>ポリカーボネート</td></tr>
-      <tr><td><b>いちばん透明に・屋外</b></td><td>アクリル</td></tr>
-      <tr><td><b>薬品がかかる・電気の絶縁</b></td><td>塩ビ</td></tr>
-      <tr><td><b>曲げる・真空成形・食品</b></td><td>PET</td></tr>
-      <tr><td><b>60℃ を超える所</b></td><td>ポリカーボネート（ほかは熱で変形しやすい）</td></tr>
-    </table></div>
-  <div class="card"><h2>数値の比較（参考値）</h2>
-    <div style="overflow-x:auto"><table style="min-width:520px">
-      <tr><th style="${th}">材料</th><th style="${th}">透過率</th><th style="${th}">比重</th><th style="${th}">荷重たわみ温度</th><th style="${th}">使用温度の目安</th><th style="${th}">燃え方</th></tr>
-      ${CLEAR.map(c => `<tr><td><b>${c.n}</b></td><td class="v">${c.tr}</td><td class="v">${c.rho}</td><td class="v">${c.hdt}</td><td class="v">${c.temp}</td><td>${c.fire}</td></tr>`).join("")}
-    </table></div>
-    <div class="note">透過率は全光線透過率（板厚 3mm 程度）。荷重たわみ温度は荷重をかけて変形し始める温度で、長く使える温度はこれより低い（使用温度の目安を見る）</div>
-  </div>
-  ${CLEAR.map(c => `
-  <details class="card"><summary style="display:flex;gap:10px;align-items:center;cursor:pointer;list-style:none">
-    <span style="flex:1"><b>${c.n}</b><br><span class="note">${c.pt}</span></span>
-    <span class="note" style="text-align:right;white-space:nowrap">衝撃 ${stars(c.imp)}<br>耐候 ${stars(c.wx)}<br>加工 ${stars(c.scr)}<br>安さ ${stars(c.cost)}</span>
-  </summary>
-  <table style="margin-top:8px">
-    <tr><td style="width:84px">数値</td><td>透過率 ${c.tr}、比重 ${c.rho}、荷重たわみ温度 ${c.hdt}、使用温度 ${c.temp}</td></tr>
-    <tr><td>主な用途</td><td>${c.use}</td></tr>
-    <tr><td class="warn">注意</td><td>${c.caut}</td></tr>
-    ${c.sub ? `<tr><td>種類</td><td>${c.sub}</td></tr>` : ""}
-  </table></details>`).join("")}
-  <div class="card note"><b>見方</b>：●●● が良い（衝撃に強い・耐候性がよい・加工しやすい・安い）。3段階の相対評価。<br>
-  <b>出典と限界</b>：数値はモノタロウ「アクリル、ポリカーボネート、塩ビ、PETの違いと特徴」とミスミ meviy「透明樹脂プレートの種類」の参考値で、保証値ではありません
-  （2 つの資料で違う所は幅で書いています）。評価（●）は 2 つの資料をもとに Claude がまとめたもの。製品・メーカー・グレード（UV カット、ハードコートなど）で変わるので、
-  採用する前にメーカーのカタログで確かめてください。ガラスは入れていません。</div>`;
-};
-CALC.clear = () => {};
 
 // ===== 流通材料（板厚・棒径）と曲げ R（2026-12-14 に販売店・メーカー資料から） =====
 const STOCK = {
@@ -809,89 +744,203 @@ const BEND = [
 ];
 BEND.forEach(b => { if (b.al) { b.r = alr(b.al); b.ts = [0.5, 0.8, 1, 1.2, 1.5, 1.6, 2, 2.5, 3, 4, 5, 6];
   b.why = "0.4〜3.2 mm：アルミ合金・質別ごとの冷間 90° 曲げの最小曲げ半径（華晟精密「板金の最小曲げ半径早見表」の表）。6.4 mm：日本アルミニウム協会の表（同じ行の値の大きい方）。その間の厚さは、一つ厚い列の値を使う"; } });
-PAGES.stock = () => {
-  const st = JSON.parse(localStorage.getItem("stock") || "{}");
-  $("app").innerHTML = `<div class="card"><h2>見たいもの</h2>
-    <div class="seg chips" id="k_g">${STOCK_GRP.map(g => `<button data-v="${g[0]}">${g[1]}</button>`).join("")}</div>
-    <div class="seg chips" id="k_m"></div></div><div id="k_out"></div>`;
-  window.__stk = { g: st.g || "plate", m: st.m || "ss", fin: st.fin || "", bn: st.bn || 0, bt: st.bt || "2" };
+// ===== 鉄鋼・ステンレスの早見（2026-12-15。値の出典は STEEL_SRC） =====
+// 評価は 1〜3（3 が良い）。sz は流通寸法（STOCK のキー）
+const STEEL = [
+  { c: "steel", n: "SS400", nick: "一般構造用圧延鋼", cond: "圧延のまま", ts: "400〜510", ys: "245 以上", hb: "—", rho: 7.85, mach: 2, weld: 3, corr: 1, hard: 1, cost: 3, sz: ["ss", "ssbar", "fb"],
+    pt: "いちばん安く、どこでも手に入る鉄。溶接しやすい", use: "架台、フレーム、ベースプレート、ブラケット、溶接構造",
+    caut: "焼入れで硬くできない（炭素が少ない）。錆びるので塗装・めっき・黒染めが要る。降伏点は厚さで下がる（16 以下 245、16〜40 は 235、40〜100 は 215）。成分の決まりがゆるく、S45C よりばらつく" },
+  { c: "steel", n: "SPCC・SPHC", nick: "板金用の薄板", cond: "", ts: "270 以上", ys: "—", hb: "—", rho: 7.85, mach: 2, weld: 3, corr: 1, hard: 1, cost: 3, sz: ["spcc"],
+    pt: "板金用の薄い鉄板。曲げ・絞りがしやすい。SPCC（冷間）は表面がきれい、SPHC（熱間）は黒皮で安い", use: "カバー、筐体、制御盤、板金ブラケット",
+    caut: "強度の部材には向かない。SPCC は強さの規定が無い（270 以上は SPHC と、注文で指定した SPCCT の値）。錆びるので塗装やめっきが前提" },
+  { c: "steel", n: "S45C", nick: "機械構造用炭素鋼", cond: "焼ならし", ts: "570 以上", ys: "345 以上", hb: "167〜229", rho: 7.85, mach: 2, weld: 1, corr: 1, hard: 3, cost: 2, sz: ["s45c"],
+    alt: "焼入焼戻し（調質）すると 引張 690 以上・降伏 490 以上・HB 201〜269",
+    pt: "機械部品の定番。焼入れ（高周波焼入れ・調質）で硬く強くできる", use: "シャフト、ピン、ギヤ、カップリング、治具のブロック",
+    caut: "溶接に向かない（割れやすい。するなら予熱が要る）。焼入れで変形するので、仕上げ加工の前に行う。錆びる" },
+  { c: "steel", n: "SCM435", nick: "クロムモリブデン鋼", cond: "焼入焼戻し", ts: "930 以上", ys: "785 以上", hb: "269〜331", rho: 7.85, mach: 1, weld: 1, corr: 1, hard: 3, cost: 1, sz: [],
+    pt: "S45C より焼きが深く入り、太い部品でも中まで強くできる。粘り強い", use: "強度区分の高いボルト、強いシャフト・ギヤ、大きな荷重がかかる部品",
+    caut: "高価。調質した後は削りにくい。溶接に向かない。焼入れしないなら S45C で足りることが多い" },
+  { c: "sus", n: "SUS304", nick: "ステンレスの定番", cond: "固溶化熱処理", ts: "520 以上", ys: "205 以上", hb: "187 以下", rho: 7.93, mach: 1, weld: 3, corr: 3, hard: 1, cost: 2, mag: "なし（曲げ・加工した所は少し磁石につく）", sz: ["sus304"],
+    pt: "錆びにくく、溶接もできる。板・棒・パイプと形がそろっている", use: "食品・医薬の装置、水まわり、カバー、配管、屋外の部品",
+    caut: "削りにくい（粘る・加工硬化する）。熱が逃げにくく、溶接や切削で歪みやすい。焼入れで硬くできない" },
+  { c: "sus", n: "SUS303", nick: "快削ステンレス", cond: "固溶化熱処理", ts: "520 以上", ys: "205 以上", hb: "187 以下", rho: 7.93, mach: 3, weld: 1, corr: 2, hard: 1, cost: 1, mag: "なし", sz: [],
+    pt: "硫黄を足して削りやすくしたステンレス。削り出し部品の定番", use: "削り出しのシャフト・ピン・カラー・継手",
+    caut: "SUS304 より錆びやすい。溶接に向かない。板はほとんど無く、丸棒・角棒が中心" },
+  { c: "sus", n: "SUS430", nick: "フェライト系", cond: "焼なまし", ts: "450 以上", ys: "205 以上", hb: "—", rho: 7.70, mach: 2, weld: 2, corr: 2, hard: 1, cost: 3, mag: "あり（磁石につく）", sz: [],
+    pt: "ニッケルを含まない安いステンレス。磁石につく", use: "屋内のカバー、厨房機器、家電の外装、磁石で留めたい部品",
+    caut: "SUS304 より錆びやすい（屋外・水まわりは注意）。溶接した所がもろくなりやすい。焼入れで硬くできない" },
+];
+const STEEL_PICK = {
+  steel: [["溶接する架台・フレーム", "SS400"], ["板金のカバー・筐体", "SPCC（黒皮でよければ SPHC）"], ["シャフト・ピン、焼入れしたい", "S45C"], ["もっと強く、太い軸を中まで焼入れ", "SCM435"]],
+  sus: [["錆びさせたくない・溶接する", "SUS304"], ["削り出しの部品", "SUS303"], ["安く・磁石につけたい（屋内）", "SUS430"]],
 };
-CALC.stock = () => {
-  const S = window.__stk, save = () => localStorage.setItem("stock", JSON.stringify(S));
-  const grp = STOCK_GRP.find(g => g[0] === S.g) || STOCK_GRP[0];
-  if (grp[2].length && !grp[2].includes(S.m)) S.m = grp[2][0];
-  document.querySelectorAll("#k_g button").forEach(b => { b.classList.toggle("on", b.dataset.v === S.g); b.onclick = () => { S.g = b.dataset.v; save(); CALC.stock(); }; });
-  $("k_m").innerHTML = grp[2].length > 1 ? grp[2].map(k => `<button data-v="${k}">${STOCK[k].name}</button>`).join("") : "";
-  document.querySelectorAll("#k_m button").forEach(b => { b.classList.toggle("on", b.dataset.v === S.m); b.onclick = () => { S.m = b.dataset.v; save(); CALC.stock(); }; });
-  const f = v => String(Math.round(v * 100) / 100);
-  const src = t => `<details class="card note"><summary style="cursor:pointer">出典と注意</summary><div style="margin-top:6px">${t}</div></details>`;
+const STEEL_SRC = "S45C・SCM435・SUS303・SUS304 の引張強さ・降伏点（耐力）・硬さ：三木プーリ「金属材料の物理的・機械的性質」（JIS 抜粋）。三木の表は旧単位からの換算で 569・343・932・206 と書かれているのを、JIS の SI 値（570・345・930・205）に丸めています。" +
+  "S45C の JIS G 4051 は 2026-05 に改正されていて、改正後の表は確かめていません。SS400：JIS G 3101（厚さ別の降伏点）。SUS430（450・205）：販売店の資料。SPHC の 270：Claude の知識で、未照合。比重は 7.85（鋼）・7.93（SUS304・303）・7.70（SUS430）で、SUS430 は未照合。" +
+  "<br>値は JIS の規格値（最小値）で、実物はこれより強いことが多い。評価（●）は Claude がまとめた相対評価です。強度計算はミルシート・JIS の原文で確かめてください。";
 
-  if (S.g === "bend") {
-    const big = (l, v, u = "") => `<div style="flex:1;min-width:110px;background:#f3f7f4;border-radius:10px;padding:8px 10px"><div class="note" style="margin:0">${l}</div><div style="font-size:24px;font-weight:700;color:var(--main)">${v}<span style="font-size:13px;font-weight:400"> ${u}</span></div></div>`;
-    $("k_out").innerHTML = `<div class="card"><h2>曲げの最小 R（内側）</h2>
-      ${sel("材質・質別", "k_bn", BEND.map((x, i) => [i, x.n]))}
-      <label class="row"><span>板厚 <span class="u">mm</span></span><select id="k_bt"></select></label>
-      <div id="k_bres"></div></div>
-      <div class="card note"><b>2 つの R の違い</b><br>
-      ・<b>材料が割れない内R</b>：これより小さい R だと外側が割れる。規格の曲げ試験などの値で、これ以上なら材料としては曲げられる。実際にその R で曲げられるかは金型しだい。<br>
-      ・<b>普通の曲げで出る R</b>：V 曲げの内 R はダイの V 幅で決まり、内R ≒ V 幅 ÷ 6。普通の曲げ（ボトミング）の V 幅は板厚 2.6 以下で 6t なので R ≒ 板厚、3〜8 は 8t で R ≒ 1.3t。<br>
-      ・<b>もっと小さい R</b>：V 幅を小さくしてパンチを食い込ませるコイニング（V 幅 5t、R ≒ 0.8t）や、先の R が小さいパンチ・専用の金型を使う。加工先の設備しだいなので、小さい R を指示するときは加工先に確かめる。<br>
-      ・R は<b>内 R</b> で指示する。めっき・塗装後に曲げるなら大きめに。R が小さいときは曲げ線を圧延方向と直角にする（平行だと割れやすい）。</div>
-      ${src("鉄・SUS・アルミの値の出典は、選んだ材質の欄に書いています。アルミの 0.4〜3.2 mm の表は海外の規格データ（Aluminum Association 系）をまとめたものと思われます。<br>普通の曲げ・コイニングの R：アマダの金型サイト「金型ワールド」の「曲げの種類・ダイの V 幅選定」（内側曲げ半径 ≒ V/6、V 幅の目安表）から計算。アマダ「板金加工の基礎講座」でも、最小曲げ半径の概略は SPCC・SPHC 1t、SS400 1.5t、SUS430 1t、A5052-O 1t。")}`;
-    const fill = () => { const x = BEND[+$("k_bn").value]; const cur = parseFloat(S.bt);
-      $("k_bt").innerHTML = x.ts.map(t => `<option value="${t}">${t}</option>`).join("");
-      $("k_bt").value = x.ts.includes(cur) ? cur : x.ts.includes(2) ? 2 : x.ts[0]; };
-    $("k_bn").value = S.bn; fill();
-    const upd = () => {
-      S.bn = +$("k_bn").value; S.bt = $("k_bt").value; save();
-      const x = BEND[S.bn], t = parseFloat(S.bt), k = x.r(t), r = $("k_bres");
-      const rr = v => v === 0 ? "制限なし" : "R" + f(v * t) + " 以上";
-      // 金型ワールド（アマダ）：内R ≒ V/6、ボトミングの V 幅 = 6t（〜2.6）・8t（3〜8）・10t（9〜10）・12t（12〜）、コイニング 5t
-      const vb = t <= 2.6 ? 6 : t <= 8 ? 8 : t <= 10 ? 10 : 12, rN = vb * t / 6, rC = 5 * t / 6, rm = (k || 0) * t;
-      const pr = v => "R" + f(Math.max(v, rm));
-      r.innerHTML = k == null ? `<div class="note ng" style="margin-top:8px">この板厚の値は表にありません（曲げに向かない、または厚すぎる）。加工先に確かめてください</div>` :
-        `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">${big("普通の曲げで出る R", pr(rN) + " 前後")}${big("小さくしたいとき（コイニング）", pr(rC) + " 前後")}${big("材料が割れない内R", rr(k))}</div>
-        <div class="note">普通の曲げ（ボトミング）：V 幅 ${vb}t ≒ ${f(vb * t)} mm → 内R ≒ V/6。コイニング：V 幅 5t ≒ ${f(5 * t)} mm（加圧力はボトミングの 5〜8 倍）。
-        実際の V 幅は金型の決まった寸法から選ぶので、R は少し前後する。${Math.max(rC, rm) > rC + 1e-9 ? "<b>この材質は材料の限界の方が大きいので、限界の R を出しています。</b>" : ""}</div>
-        ${k === 0 ? `<div class="note"><b>「制限なし」は R0 で曲げられるという意味ではありません</b>。180° 折り返して内側をくっつける「密着曲げ」でも材料が割れない、という意味です。
-        実際の内 R はパンチの先の R より小さくならないので、図面に R0 とは書かず、加工先の金型で出せる R を確かめて指示してください。</div>` : ""}
-        <div class="note">${x.why}。</div>`;
-    };
-    $("k_bn").addEventListener("change", () => { fill(); upd(); }); $("k_bt").addEventListener("change", upd); upd();
-    return;
+// ===== 材料の早見（特性と流通寸法、曲げ R）：旧「アルミ材の早見」「透明材の早見」「流通材料・曲げR」をまとめたページ =====
+const MAT_CAT = [["steel", "鉄鋼"], ["sus", "ステンレス"], ["al", "アルミ"], ["clear", "透明樹脂"], ["bend", "曲げ R"]];
+const ALU_SZ = { A2017: ["a2017", "albar"], A5052: ["a5052", "albar"], A5083: ["a5083"], A6061: ["a6061", "albar"], A7075: ["a7075"] };
+const FORM_NAME = { plate: "板", bar: "丸棒", fb: "平鋼・角鋼" };
+function matList(c) {
+  if (c === "al") return ALU.map(a => ({ ...a, sz: ALU_SZ[a.n] || [] }));
+  if (c === "clear") return CLEAR.map(x => ({ ...x, sz: [] }));
+  return STEEL.filter(s => s.c === c);
+}
+PAGES.mat = () => {
+  $("app").innerHTML = `<div class="card"><h2>見たいもの</h2>
+    <div class="seg chips" id="k_c">${MAT_CAT.map(g => `<button data-v="${g[0]}">${g[1]}</button>`).join("")}</div>
+    <div class="seg chips" id="k_m"></div></div><div id="k_out"></div>`;
+  const st = JSON.parse(localStorage.getItem("mat") || "{}");
+  window.__mat = { c: st.c || "steel", m: st.m || {}, f: st.f || {}, fin: st.fin || "", bn: st.bn || 0, bt: st.bt || "2" };
+  if (window.__matGo) { window.__mat.c = window.__matGo; window.__matGo = null; }
+};
+CALC.mat = () => {
+  const S = window.__mat, save = () => localStorage.setItem("mat", JSON.stringify(S));
+  document.querySelectorAll("#k_c button").forEach(b => { b.classList.toggle("on", b.dataset.v === S.c); b.onclick = () => { S.c = b.dataset.v; save(); CALC.mat(); }; });
+  const src = t => `<details class="card note"><summary style="cursor:pointer">出典と注意</summary><div style="margin-top:6px">${t}</div></details>`;
+  if (S.c === "bend") { $("k_m").innerHTML = ""; return matBend(S, save, src); }
+  const list = matList(S.c);
+  let cur = list.find(x => x.n === S.m[S.c]) || list[0];
+  $("k_m").innerHTML = list.map(x => `<button data-v="${x.n}">${x.n}</button>`).join("");
+  document.querySelectorAll("#k_m button").forEach(b => { b.classList.toggle("on", b.dataset.v === cur.n); b.onclick = () => { S.m[S.c] = b.dataset.v; save(); CALC.mat(); }; });
+  const th = "padding:6px 6px;white-space:nowrap;border-bottom:1px solid #ddd";
+  const hl = x => x.n === cur.n ? ` style="background:#e7f1e9"` : "";
+  let cmp = "", prop = "", foot = "";
+  if (S.c === "steel" || S.c === "sus") {
+    cmp = `<table style="font-size:14px">${STEEL_PICK[S.c].map(p => `<tr><td style="width:50%"><b>${p[0]}</b></td><td>${p[1]}</td></tr>`).join("")}</table>
+      <div style="overflow-x:auto;margin-top:10px"><table style="min-width:420px">
+      <tr><th style="${th}">材種</th><th style="${th}">状態</th><th style="${th}">引張強さ</th><th style="${th}">降伏点・耐力</th><th style="${th}">硬さ HB</th><th style="${th}">比重</th></tr>
+      ${list.map(a => `<tr${hl(a)}><td><b>${a.n}</b></td><td>${a.cond}</td><td class="v">${a.ts}</td><td class="v">${a.ys}</td><td class="v">${a.hb}</td><td class="v">${a.rho}</td></tr>`).join("")}</table></div>
+      <div class="note">単位：MPa（N/mm²）。JIS の規格値（最小値）。</div>`;
+    prop = `<span class="note" style="text-align:right;white-space:nowrap">切削 ${stars(cur.mach)}<br>溶接 ${stars(cur.weld)}<br>耐食 ${stars(cur.corr)}<br>焼入れ ${stars(cur.hard)}<br>安さ ${stars(cur.cost)}</span>`;
+    foot = `<tr><td style="width:84px">規格値</td><td>${cur.cond ? cur.cond + "：" : ""}引張 ${cur.ts} MPa、降伏 ${cur.ys} MPa${cur.hb !== "—" ? "、HB " + cur.hb : ""}、比重 ${cur.rho}${cur.alt ? "<br>" + cur.alt : ""}</td></tr>
+      ${cur.mag ? `<tr><td>磁性</td><td>${cur.mag}</td></tr>` : ""}`;
+  } else if (S.c === "al") {
+    cmp = `<div style="overflow-x:auto"><table>
+      <tr><th style="${th}">材種</th><th style="${th}">質別</th><th style="${th}">引張強さ</th><th style="${th}">耐力</th><th style="${th}">硬さ HB</th><th style="${th}">比重</th></tr>
+      ${list.map(a => `<tr${hl(a)}><td><b>${a.n}</b></td><td>${a.temper}</td><td class="v">${a.ts}</td><td class="v">${a.ys}</td><td class="v">${a.hb}</td><td class="v">${a.rho}</td></tr>`).join("")}</table></div>
+      <div class="note">単位：MPa（N/mm²）。よく使う質別の代表値。参考：SS400 は引張 400 以上・降伏 245 以上</div>
+      ${list.map(a => `<div style="display:grid;grid-template-columns:62px 1fr;align-items:center;gap:6px;font-size:12px;margin:3px 0">
+        <span>${a.n}</span><div class="bar" style="margin:0;height:14px"><div style="left:0;width:${a.ts / 6}%;background:#9bb3c9"></div><div style="left:0;width:${a.ys / 6}%;background:#2b5d3a"></div></div></div>`).join("")}
+      <div class="note">濃い緑＝耐力、薄い青＝引張強さ</div>`;
+    prop = `<span class="note" style="text-align:right;white-space:nowrap">切削 ${stars(cur.mach)}<br>溶接 ${stars(cur.weld)}<br>耐食 ${stars(cur.corr)}<br>アルマイト ${stars(cur.ano)}<br>安さ ${stars(cur.cost)}</span>`;
+    foot = `<tr><td style="width:84px">代表値</td><td>${cur.temper}：引張 ${cur.ts} MPa、耐力 ${cur.ys} MPa、HB ${cur.hb}、比重 ${cur.rho}</td></tr>`;
+  } else {
+    cmp = `<table style="font-size:14px">
+      <tr><td style="width:50%"><b>人や物が当たる・安全カバー</b></td><td>ポリカーボネート</td></tr>
+      <tr><td><b>いちばん透明に・屋外</b></td><td>アクリル</td></tr>
+      <tr><td><b>薬品がかかる・電気の絶縁</b></td><td>塩ビ</td></tr>
+      <tr><td><b>曲げる・真空成形・食品</b></td><td>PET</td></tr>
+      <tr><td><b>60℃ を超える所</b></td><td>ポリカーボネート（ほかは熱で変形しやすい）</td></tr></table>
+      <div style="overflow-x:auto;margin-top:10px"><table style="min-width:520px">
+      <tr><th style="${th}">材料</th><th style="${th}">透過率</th><th style="${th}">比重</th><th style="${th}">荷重たわみ温度</th><th style="${th}">使用温度の目安</th><th style="${th}">燃え方</th></tr>
+      ${list.map(c => `<tr${hl(c)}><td><b>${c.n}</b></td><td class="v">${c.tr}</td><td class="v">${c.rho}</td><td class="v">${c.hdt}</td><td class="v">${c.temp}</td><td>${c.fire}</td></tr>`).join("")}</table></div>
+      <div class="note">透過率は全光線透過率（板厚 3mm 程度）。荷重たわみ温度は荷重をかけて変形し始める温度で、長く使える温度はこれより低い（使用温度の目安を見る）</div>`;
+    prop = `<span class="note" style="text-align:right;white-space:nowrap">衝撃 ${stars(cur.imp)}<br>耐候 ${stars(cur.wx)}<br>加工 ${stars(cur.scr)}<br>安さ ${stars(cur.cost)}</span>`;
+    foot = `<tr><td style="width:84px">数値</td><td>透過率 ${cur.tr}、比重 ${cur.rho}、荷重たわみ温度 ${cur.hdt}、使用温度 ${cur.temp}</td></tr>
+      ${cur.sub ? `<tr><td>種類</td><td>${cur.sub}</td></tr>` : ""}`;
   }
-  const s = STOCK[S.m];
+  // 流通寸法：その材料で使える形（板・丸棒・平鋼）を切り替え
+  const forms = cur.sz;
+  let fk = S.f[cur.n]; if (!forms.includes(fk)) fk = forms[0];
+  const common = {
+    steel: "<b>鉄鋼に共通</b>：ヤング率は約 206 GPa で、材種を変えても<b>たわみは変わりません</b>（強い材種でも同じ）。線膨張係数は約 11〜12×10⁻⁶/K。",
+    sus: "<b>ステンレスに共通</b>：ヤング率は約 193〜197 GPa（鋼より少し低い）。SUS304 の線膨張係数は約 17×10⁻⁶/K で、鋼の約 1.5 倍。",
+    al: "<b>アルミに共通</b>：ヤング率は約 70 GPa（鋼の約 1/3）で、材種を変えても<b>たわみは減りません</b>（断面を大きくする）。線膨張係数は約 23×10⁻⁶/K で、鋼の約 2 倍。",
+    clear: "",
+  }[S.c];
+  const srcTxt = {
+    steel: STEEL_SRC, sus: STEEL_SRC,
+    al: "数値はよく使われる質別での代表値（目安）で、JIS の規格値（最小値）ではありません。2017・2024・5052・5083（強度）・6061・6063・7075 は、表面処理メーカーの一般資料（標準機械的性質）と一致を確認（2026-12-14）。A1050 と 5083 の硬さ、比重は未照合です。板厚・質別・メーカーで変わるので、強度計算はミルシートや JIS の規格値で行ってください。評価（●）は Claude がまとめた相対評価です。",
+    clear: "数値はモノタロウ「アクリル、ポリカーボネート、塩ビ、PETの違いと特徴」とミスミ meviy「透明樹脂プレートの種類」の参考値で、保証値ではありません（2 つの資料で違う所は幅で書いています）。評価（●）は 2 つの資料をもとに Claude がまとめたもの。製品・メーカー・グレード（UV カット、ハードコートなど）で変わるので、採用する前にメーカーのカタログで確かめてください。ガラスは入れていません。",
+  }[S.c];
+  $("k_out").innerHTML = `
+    <div class="card"><div style="display:flex;gap:10px;align-items:center">
+      <span style="flex:1"><h2 style="margin:0">${cur.n} <span class="note" style="font-weight:400">${cur.nick || ""}</span></h2><span class="note">${cur.pt}</span></span>${prop}</div>
+      <table style="margin-top:8px">${foot}
+        <tr><td style="width:84px">主な用途</td><td>${cur.use}</td></tr>
+        <tr><td class="warn">注意</td><td>${cur.caut}</td></tr></table></div>
+    <div class="card"><h2>流通寸法</h2>
+      ${forms.length ? `${forms.length > 1 ? `<div class="seg chips" id="k_f">${forms.map(k => `<button data-v="${k}">${FORM_NAME[STOCK[k].kind]}</button>`).join("")}</div>` : ""}<div id="k_sz"></div>`
+        : `<div class="note">${S.c === "clear" ? "透明材の板厚の一覧はまだ入れていません。" : cur.n === "SUS303" ? "SUS303 は丸棒・角棒が中心です。径の一覧はまだ入れていません。" : "この材料の寸法の一覧はまだ入れていません。"}販売店のサイズ表で確かめてください。</div>`}</div>
+    <div id="k_fin_out"></div>
+    <details class="card"><summary style="cursor:pointer;color:var(--main);font-weight:700">${MAT_CAT.find(g => g[0] === S.c)[1]}を並べて比べる</summary><div style="margin-top:10px">${cmp}</div></details>
+    ${common ? `<div class="card note">${common}</div>` : ""}
+    ${src(srcTxt)}`;
+  document.querySelectorAll("#k_f button").forEach(b => { b.classList.toggle("on", b.dataset.v === fk); b.onclick = () => { S.f[cur.n] = b.dataset.v; save(); CALC.mat(); }; });
+  if (fk) matSizes(STOCK[fk], S, save, src);
+};
+// 流通寸法の一覧と「仕上げ寸法から素材を選ぶ」
+function matSizes(s, S, save, src) {
+  const f = v => String(Math.round(v * 100) / 100);
   if (s.kind === "fb") {
-    $("k_out").innerHTML = `<div class="card"><h2>${s.name}</h2><div style="overflow-x:auto"><table>
+    $("k_sz").innerHTML = `<div class="note" style="margin-bottom:4px">${s.name}</div><div style="overflow-x:auto"><table>
       <tr><th>厚さ</th><th>幅（mm）</th></tr>${Object.keys(s.fb).sort((a, b) => a - b).map(t => `<tr><td class="v"><b>${t}</b></td><td>${s.fb[t].join("・")}</td></tr>`).join("")}</table></div>
-      <div class="note">${s.note}</div></div>${src(s.src + "販売店の在庫の一例で、店によって扱いが違います。")}`;
+      <div class="note">${s.note}</div><div class="note" style="margin-top:6px">出典：${s.src}販売店の在庫の一例で、店によって扱いが違います。</div>`;
     return;
   }
   const unit = s.kind === "bar" ? "径" : "厚さ", pre = s.kind === "bar" ? "φ" : "t";
-  $("k_out").innerHTML = `<div class="card"><h2>${s.name}　手に入る${unit}</h2>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0">${s.list.map(v => `<span data-v="${v}" style="padding:5px 9px;border-radius:8px;border:1px solid var(--line);font-size:14px;${s.hot && s.hot.includes(v) ? "font-weight:700;background:#e7f1e9;border-color:#9cc3a6" : "background:#fff"}">${pre}${v}</span>`).join("")}</div>
-      ${s.hot ? `<div class="note">緑の太字は在庫で特によく見る${unit}</div>` : ""}<div class="note" style="margin-top:6px">${s.note}</div></div>
-    ${s.allow ? `<div class="card"><h2>仕上げ寸法から素材を選ぶ</h2>
-      ${row(`仕上げの${unit}`, "k_fin", S.fin, "mm")}${row("削り代（片側）", "k_al", s.allow, "mm")}<div id="k_res"></div></div>` : ""}
-    ${src(s.src + "<br>販売店の在庫の一例で、メーカー・問屋の都合で変わります。注文前に在庫を確かめてください。" + (s.allow ? "<br>削り代の初期値（黒皮 1.0 mm、アルミ 0.5 mm／片側）は Claude の目安で、平面度・反り・部品の大きさで変わります。" : ""))}`;
-  if (!s.allow) return;
+  $("k_sz").innerHTML = `<div class="note">${s.name}　手に入る${unit}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0">${s.list.map(v => `<span data-v="${v}" style="padding:5px 9px;border-radius:8px;border:1px solid var(--line);font-size:14px;${s.hot && s.hot.includes(v) ? "font-weight:700;background:#e7f1e9;border-color:#9cc3a6" : "background:#fff"}">${pre}${v}</span>`).join("")}</div>
+    ${s.hot ? `<div class="note">緑の太字は在庫で特によく見る${unit}</div>` : ""}<div class="note" style="margin-top:6px">${s.note}</div>
+    <div class="note" style="margin-top:6px">出典：${s.src}販売店の在庫の一例で、メーカー・問屋の都合で変わります。注文前に在庫を確かめてください。</div>`;
+  if (!s.allow) { $("k_fin_out").innerHTML = ""; return; }
+  $("k_fin_out").innerHTML = `<div class="card"><h2>仕上げ寸法から素材を選ぶ</h2>
+      ${row(`仕上げの${unit}`, "k_fin", S.fin, "mm")}${row("削り代（片側）", "k_al", s.allow, "mm")}<div id="k_res"></div>
+      <div class="note">削り代の初期値（鉄の黒皮・SUS 1.0 mm、アルミ 0.5 mm／片側）は Claude の目安で、平面度・反り・部品の大きさで変わります。</div></div>`;
   const upd = () => {
     S.fin = $("k_fin").value; save();
     const fin = parseFloat(S.fin), al = parseFloat($("k_al").value), r = $("k_res");
-    document.querySelectorAll("#k_out span[data-v]").forEach(e => e.style.outline = "");
+    document.querySelectorAll("#k_sz span[data-v]").forEach(e => e.style.outline = "");
     if (!(fin > 0) || !(al >= 0)) { r.innerHTML = `<div class="note">仕上げの${unit}を入れると、削り出せる一番小さい素材が出ます</div>`; return; }
     const tolOf = v => { if (s.tolMap) return s.tolMap[v] || 0; if (!s.tol) return 0; const e = s.tol.find(e => v < e[0]); return e ? e[1] : s.tol[s.tol.length - 1][1]; };
     const pick = s.list.find(v => v - tolOf(v) - 2 * al >= fin - 1e-9);
     if (!pick) { r.innerHTML = `<div class="note ng">この一覧には足りる${unit}がありません</div>`; return; }
     const tl = tolOf(pick), minStock = pick - tl;
-    const el = document.querySelector(`#k_out span[data-v="${pick}"]`); if (el) el.style.outline = "3px solid var(--main)";
+    const el = document.querySelector(`#k_sz span[data-v="${pick}"]`); if (el) el.style.outline = "3px solid var(--main)";
     r.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
       <div style="flex:1;min-width:110px;background:#f3f7f4;border-radius:10px;padding:8px 10px"><div class="note" style="margin:0">選ぶ素材</div><div style="font-size:24px;font-weight:700;color:var(--main)">${pre}${pick}</div></div>
       <div style="flex:1;min-width:110px;background:#f3f7f4;border-radius:10px;padding:8px 10px"><div class="note" style="margin:0">片側の削り代（最小）</div><div style="font-size:24px;font-weight:700;color:var(--main)">${f((minStock - fin) / 2)}<span style="font-size:13px;font-weight:400"> mm</span></div></div></div>
       <div class="note">必要な素材 ≧ 仕上げ ${f(fin)} ＋ 削り代 ${f(al)}×2${tl ? ` ＋ 板厚の公差 ${f(tl)}（素材がいちばん薄いとき ${f(minStock)}）` : ""}。${s.tol ? "公差は JIS G 3193（幅 1600 mm 未満）。" : s.tolMap ? "公差は販売店のサイズ表の値。" : ""}</div>`;
   };
   $("k_fin").addEventListener("input", upd); $("k_al").addEventListener("input", upd); upd();
-};
+}
+// 曲げの最小 R
+function matBend(S, save, src) {
+  const f = v => String(Math.round(v * 100) / 100);
+  const big = (l, v, u = "") => `<div style="flex:1;min-width:110px;background:#f3f7f4;border-radius:10px;padding:8px 10px"><div class="note" style="margin:0">${l}</div><div style="font-size:24px;font-weight:700;color:var(--main)">${v}<span style="font-size:13px;font-weight:400"> ${u}</span></div></div>`;
+  $("k_out").innerHTML = `<div class="card"><h2>曲げの最小 R（内側）</h2>
+    ${sel("材質・質別", "k_bn", BEND.map((x, i) => [i, x.n]))}
+    <label class="row"><span>板厚 <span class="u">mm</span></span><select id="k_bt"></select></label>
+    <div id="k_bres"></div></div>
+    <div class="card note"><b>2 つの R の違い</b><br>
+    ・<b>材料が割れない内R</b>：これより小さい R だと外側が割れる。規格の曲げ試験などの値で、これ以上なら材料としては曲げられる。実際にその R で曲げられるかは金型しだい。<br>
+    ・<b>普通の曲げで出る R</b>：V 曲げの内 R はダイの V 幅で決まり、内R ≒ V 幅 ÷ 6。普通の曲げ（ボトミング）の V 幅は板厚 2.6 以下で 6t なので R ≒ 板厚、3〜8 は 8t で R ≒ 1.3t。<br>
+    ・<b>もっと小さい R</b>：V 幅を小さくしてパンチを食い込ませるコイニング（V 幅 5t、R ≒ 0.8t）や、先の R が小さいパンチ・専用の金型を使う。加工先の設備しだいなので、小さい R を指示するときは加工先に確かめる。<br>
+    ・R は<b>内 R</b> で指示する。めっき・塗装後に曲げるなら大きめに。R が小さいときは曲げ線を圧延方向と直角にする（平行だと割れやすい）。</div>
+    ${src("鉄・SUS・アルミの値の出典は、選んだ材質の欄に書いています。アルミの 0.4〜3.2 mm の表は海外の規格データ（Aluminum Association 系）をまとめたものと思われます。<br>普通の曲げ・コイニングの R：アマダの金型サイト「金型ワールド」の「曲げの種類・ダイの V 幅選定」（内側曲げ半径 ≒ V/6、V 幅の目安表）から計算。アマダ「板金加工の基礎講座」でも、最小曲げ半径の概略は SPCC・SPHC 1t、SS400 1.5t、SUS430 1t、A5052-O 1t。")}`;
+  const fill = () => { const x = BEND[+$("k_bn").value]; const cur = parseFloat(S.bt);
+    $("k_bt").innerHTML = x.ts.map(t => `<option value="${t}">${t}</option>`).join("");
+    $("k_bt").value = x.ts.includes(cur) ? cur : x.ts.includes(2) ? 2 : x.ts[0]; };
+  $("k_bn").value = S.bn; fill();
+  const upd = () => {
+    S.bn = +$("k_bn").value; S.bt = $("k_bt").value; save();
+    const x = BEND[S.bn], t = parseFloat(S.bt), k = x.r(t), r = $("k_bres");
+    const rr = v => v === 0 ? "制限なし" : "R" + f(v * t) + " 以上";
+    // 金型ワールド（アマダ）：内R ≒ V/6、ボトミングの V 幅 = 6t（〜2.6）・8t（3〜8）・10t（9〜10）・12t（12〜）、コイニング 5t
+    const vb = t <= 2.6 ? 6 : t <= 8 ? 8 : t <= 10 ? 10 : 12, rN = vb * t / 6, rC = 5 * t / 6, rm = (k || 0) * t;
+    const pr = v => "R" + f(Math.max(v, rm));
+    r.innerHTML = k == null ? `<div class="note ng" style="margin-top:8px">この板厚の値は表にありません（曲げに向かない、または厚すぎる）。加工先に確かめてください</div>` :
+      `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">${big("普通の曲げで出る R", pr(rN) + " 前後")}${big("小さくしたいとき（コイニング）", pr(rC) + " 前後")}${big("材料が割れない内R", rr(k))}</div>
+      <div class="note">普通の曲げ（ボトミング）：V 幅 ${vb}t ≒ ${f(vb * t)} mm → 内R ≒ V/6。コイニング：V 幅 5t ≒ ${f(5 * t)} mm（加圧力はボトミングの 5〜8 倍）。
+      実際の V 幅は金型の決まった寸法から選ぶので、R は少し前後する。${Math.max(rC, rm) > rC + 1e-9 ? "<b>この材質は材料の限界の方が大きいので、限界の R を出しています。</b>" : ""}</div>
+      ${k === 0 ? `<div class="note"><b>「制限なし」は R0 で曲げられるという意味ではありません</b>。180° 折り返して内側をくっつける「密着曲げ」でも材料が割れない、という意味です。
+      実際の内 R はパンチの先の R より小さくならないので、図面に R0 とは書かず、加工先の金型で出せる R を確かめて指示してください。</div>` : ""}
+      <div class="note">${x.why}。</div>`;
+  };
+  $("k_bn").addEventListener("change", () => { fill(); upd(); }); $("k_bt").addEventListener("change", upd); upd();
+}
 
 // ===== ねじ穴・座金（ボルト穴・座ぐり・皿穴・下穴・座金）。2026-12-14 に照合、未照合の所はページに表示 =====
 const SCR_SIZES = ["M3", "M4", "M5", "M6", "M8", "M10", "M12", "M16", "M20", "M24", "M30"];
@@ -1555,6 +1604,147 @@ CALC.beam = () => {
   }
 };
 // ===== はり ここまで =====
+
+// ===== 質量計算（形の断面積は「はり」の secProps を使う） =====
+const MASS_MAT = [
+  ["鉄鋼", STEEL.filter(s => s.c === "steel").map(s => [s.n, s.rho])],
+  ["ステンレス", STEEL.filter(s => s.c === "sus").map(s => [s.n, s.rho])],
+  ["アルミ", ALU.map(a => [a.n, a.rho])],
+  ["樹脂（透明材）", CLEAR.map(c => [c.n, parseFloat(c.rho)])],
+];
+const MASS_SHAPES = [["plate", "板・ブロック"], ["round", "丸棒"], ["pipe", "丸パイプ"], ["box", "角パイプ"], ["hex", "六角棒"], ["hbeam", "H形鋼"], ["chan", "溝形鋼"], ["angle", "山形鋼"], ["tee", "T形"]];
+PAGES.mass = () => {
+  const opts = MASS_MAT.map(g => `<optgroup label="${g[0]}">${g[1].map(m => `<option value="${m[0]}">${m[0]}</option>`).join("")}</optgroup>`).join("");
+  const dims = MASS_SHAPES.map(([k]) => {
+    const p = k === "plate" ? [["a", "縦", 200], ["b", "横", 100], ["t", "厚さ", 10]] : SEC[k].p;
+    return `<div id="ms_f_${k}" style="display:none">${p.map(x => row(x[1], `ms_${k}_${x[0]}`, x[2], "mm")).join("")}
+      ${k === "plate" ? row("抜く穴の径（厚さ方向に貫通）", "ms_hd", 0, "mm") + row("穴の数", "ms_hn", 0, "個") : ""}</div>`;
+  }).join("");
+  $("app").innerHTML = `
+  <div class="card"><h2>材質</h2>
+    <label class="row"><span>材質</span><select id="ms_mat">${opts}<option value="u">その他（比重を入力）</option></select></label>
+    <div id="ms_uw" style="display:none">${row("比重", "ms_rho", 7.85, "g/cm³")}</div></div>
+  <div class="card"><h2>形と寸法</h2>
+    ${sel("形", "ms_shape", MASS_SHAPES)}
+    ${dims}
+    <div id="ms_lw">${row("長さ", "ms_L", 1000, "mm")}</div>
+    ${row("個数", "ms_n", 1, "個")}</div>
+  <div class="card"><h2>結果</h2><div id="ms_out"></div></div>
+  <div class="card note"><b>式</b>：質量 = 断面積 × 長さ × 密度（板は 縦 × 横 × 厚さ − 穴）。<br>
+  <b>前提と限界</b>：角パイプ・形鋼は角の R を無視した四角の組み合わせで計算するので、JIS の単位質量より少し重めに出ます（数 % 程度）。
+  比重は材料の早見と同じ値（鋼 7.85、SUS304 7.93 など）。塗装・めっき・ボルトは入っていません。</div>`;
+};
+CALC.mass = () => {
+  const shape = $("ms_shape").value, isU = $("ms_mat").value === "u";
+  MASS_SHAPES.forEach(([k]) => $("ms_f_" + k).style.display = k === shape ? "" : "none");
+  $("ms_lw").style.display = shape === "plate" ? "none" : "";
+  $("ms_uw").style.display = isU ? "" : "none";
+  const rho = isU ? num("ms_rho") : (MASS_MAT.flatMap(g => g[1]).find(m => m[0] === $("ms_mat").value) || [0, 0])[1], n = num("ms_n") || 0;
+  let A, L, vol, note = "";
+  if (shape === "plate") {
+    const a = num("ms_plate_a"), b = num("ms_plate_b"), t = num("ms_plate_t"), hd = num("ms_hd") || 0, hn = num("ms_hn") || 0;
+    if (!(a > 0 && b > 0 && t > 0)) { $("ms_out").innerHTML = `<div class="note">寸法を正の値で入れてください。</div>`; return; }
+    const hole = Math.PI / 4 * hd * hd * t * hn;
+    vol = a * b * t - hole; L = 0;
+    if (hole > 0) note = `穴 φ${hd} × ${hn} 個で ${sig(hole * rho / 1e6)} kg 軽くなっています。`;
+    if (vol <= 0) { $("ms_out").innerHTML = `<div class="note ng">穴が大きすぎます。</div>`; return; }
+  } else {
+    const v = {}; SEC[shape].p.forEach(x => v[x[0]] = num(`ms_${shape}_${x[0]}`));
+    const s = secProps(shape, v); L = num("ms_L");
+    if (s.err) { $("ms_out").innerHTML = `<div class="note ng">${s.err}</div>`; return; }
+    if (!(L > 0)) { $("ms_out").innerHTML = `<div class="note">長さを入れてください。</div>`; return; }
+    A = s.A; vol = A * L;
+  }
+  if (!(rho > 0)) { $("ms_out").innerHTML = `<div class="note">比重を入れてください。</div>`; return; }
+  const kg = vol * rho / 1e6, tot = kg * n;
+  const big = (l, v, u) => `<div style="flex:1;min-width:110px;background:#f3f7f4;border-radius:10px;padding:8px 10px"><div class="note" style="margin:0">${l}</div><div style="font-size:24px;font-weight:700;color:var(--main)">${v}<span style="font-size:13px;font-weight:400"> ${u}</span></div></div>`;
+  const kgTxt = k => k < 1 ? [sig(k * 1000), "g"] : [sig(k), "kg"];
+  $("ms_out").innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">${big("1 個", ...kgTxt(kg))}${n !== 1 ? big(`${n} 個の合計`, ...kgTxt(tot)) : ""}</div>
+    <table>
+      <tr><td>比重</td><td class="v">${rho}</td></tr>
+      <tr><td>体積（1 個）</td><td class="v">${sig(vol / 1000)} cm³</td></tr>
+      ${A ? `<tr><td>断面積</td><td class="v">${sig(A)} mm²</td></tr><tr><td>1 m あたり</td><td class="v">${sig(A * rho / 1000)} kg/m</td></tr>` : ""}
+      <tr><td>重さ（合計 × 9.81）</td><td class="v">${sig(tot * G)} N</td></tr>
+    </table>${note ? `<div class="note">${note}</div>` : ""}`;
+};
+
+// ===== 平行キー・キー溝（JIS B 1301:1996）。値は三木プーリの JIS 抜粋と照合（2026-12-15）、長さの範囲は未照合 =====
+// [b, h, 軸径 を超え, 以下, t1, t2, c, r1・r2, 長さ 最小, 最大]
+const KEYS = [
+  [2, 2, 6, 8, 1.2, 1.0, "0.16〜0.25", "0.08〜0.16", 6, 20], [3, 3, 8, 10, 1.8, 1.4, "0.16〜0.25", "0.08〜0.16", 6, 36],
+  [4, 4, 10, 12, 2.5, 1.8, "0.16〜0.25", "0.08〜0.16", 8, 45], [5, 5, 12, 17, 3.0, 2.3, "0.25〜0.40", "0.16〜0.25", 10, 56],
+  [6, 6, 17, 22, 3.5, 2.8, "0.25〜0.40", "0.16〜0.25", 14, 70], [8, 7, 22, 30, 4.0, 3.3, "0.25〜0.40", "0.16〜0.25", 18, 90],
+  [10, 8, 30, 38, 5.0, 3.3, "0.40〜0.60", "0.25〜0.40", 22, 110], [12, 8, 38, 44, 5.0, 3.3, "0.40〜0.60", "0.25〜0.40", 28, 140],
+  [14, 9, 44, 50, 5.5, 3.8, "0.40〜0.60", "0.25〜0.40", 36, 160], [16, 10, 50, 58, 6.0, 4.3, "0.40〜0.60", "0.25〜0.40", 45, 180],
+  [18, 11, 58, 65, 7.0, 4.4, "0.40〜0.60", "0.25〜0.40", 50, 200], [20, 12, 65, 75, 7.5, 4.9, "0.60〜0.80", "0.40〜0.60", 56, 220],
+  [22, 14, 75, 85, 9.0, 5.4, "0.60〜0.80", "0.40〜0.60", 63, 250], [25, 14, 85, 95, 9.0, 5.4, "0.60〜0.80", "0.40〜0.60", 70, 280],
+  [28, 16, 95, 110, 10.0, 6.4, "0.60〜0.80", "0.40〜0.60", 80, 320], [32, 18, 110, 130, 11.0, 7.4, "0.60〜0.80", "0.40〜0.60", 90, 360],
+];
+const KEY_L = [6, 8, 10, 12, 14, 16, 18, 20, 22, 25, 28, 32, 36, 40, 45, 50, 56, 63, 70, 80, 90, 100, 110, 125, 140, 160, 180, 200, 220, 250, 280, 320, 360, 400];
+const D_FD = [20, 30, 40, 50, 65, 80]; // 穴 D の基礎となる寸法許容差 µm（〜3, 3〜6, 6〜10, 10〜18, 18〜30, 30〜50）
+// 幅 b の公差（µm → mm の [上, 下]）。IT 表ははめあいのページと共通
+function keyTol(cls, b) {
+  const i = rangeIdx(b), it = IT[cls === "D10" || cls === "h11" ? (cls === "D10" ? 10 : 11) : 9][i];
+  const m = { h9: [0, -it], h11: [0, -it], H9: [it, 0], D10: [D_FD[i] + it, D_FD[i]], Js9: [it / 2, -it / 2],
+    N9: i === 0 ? [-4, -4 - it] : [0, -it], P9: [-SHAFT_FD.p[i], -SHAFT_FD.p[i] - it] }[cls];
+  return m.map(v => v / 1000);
+}
+const pm = ([u, l]) => Math.abs(u + l) < 1e-9 && u ? `±${fmt(u, 4).replace(/0+$/, "")}` : `${u > 0 ? "+" : ""}${u === 0 ? "0" : fmt(u, 3)} / ${l > 0 ? "+" : ""}${l === 0 ? "0" : fmt(l, 3)}`;
+PAGES.key = () => {
+  $("app").innerHTML = `
+  <div class="card"><h2>入力</h2>
+    ${row("軸径 d", "ky_d", 25, "mm")}
+    ${sel("形式（はめあい）", "ky_t", [["n", "普通形（一般の固定）"], ["p", "締込み形（きつく固定）"], ["s", "滑動形（穴側がキーに沿って動く）"]])}
+    ${row("キーの長さ（呼び方を作る、空でも可）", "ky_L", "", "mm")}</div>
+  <div id="ky_out"></div>
+  <details class="card"><summary style="cursor:pointer;color:var(--main);font-weight:700">寸法表（全サイズ）</summary>
+    <div style="overflow-x:auto;margin-top:8px"><table style="min-width:420px">
+      <tr><th>b×h</th><th>軸径 d</th><th>t1</th><th>t2</th><th>c</th><th>長さ</th></tr>
+      ${KEYS.map(k => `<tr><td><b>${k[0]}×${k[1]}</b></td><td>${k[2]} を超え ${k[3]} 以下</td><td class="v">${k[4].toFixed(1)}</td><td class="v">${k[5].toFixed(1)}</td><td>${k[6]}</td><td>${k[8]}〜${k[9]}</td></tr>`).join("")}
+    </table></div>
+    <div class="note">標準の長さ：${KEY_L.join("・")}</div></details>
+  <div class="card note"><b>見方</b>：t1 は軸の外周から溝の底まで、t2 は穴の内周から溝の底まで。図面では軸側を「d − t1」、穴側を「d + t2」で書くと測りやすい。<br>
+  <b>形式</b>：普通形は軸 N9・穴 Js9、締込み形は軸・穴とも P9、滑動形は軸 H9・穴 D10（ハブがキーに沿ってすべる）。<br>
+  <b>出典と限界</b>：JIS B 1301:1996 の値を三木プーリ「平行キー・キー溝の寸法と許容差」（JIS 抜粋）と照合（2026-12-15）。
+  滑動形の公差（H9・D10）と幅の公差の数値は、はめあいのページと同じ IT 表から計算しています。<b>キーの長さの範囲と標準の長さは Claude の知識で、未照合</b>です。
+  軸径は「適応する軸径」の参考値で、トルクが大きいときはキーのせん断・面圧を確かめてください。</div>`;
+};
+CALC.key = () => {
+  const d = num("ky_d"), t = $("ky_t").value, L = num("ky_L"), o = $("ky_out");
+  const k = KEYS.find(k => d > k[2] && d <= k[3]);
+  if (!k) { o.innerHTML = `<div class="card note ng">軸径は 6 を超え 130 以下で入れてください（この表の範囲）。</div>`; return; }
+  const [b, h, , , t1, t2, c, r] = k, sq = b === h;
+  const tt = b <= 6 ? 0.1 : 0.2;
+  const sh = t === "n" ? "N9" : t === "p" ? "P9" : "H9", hu = t === "n" ? "Js9" : t === "p" ? "P9" : "D10";
+  const f2 = v => fmt(v, 1);
+  let lTxt = "";
+  if (L > 0) {
+    const inR = L >= k[8] && L <= k[9], std = KEY_L.includes(L);
+    lTxt = `<tr><td>呼び方</td><td class="v">JIS B 1301 平行キー ${b} × ${h} × ${L}</td></tr>
+      ${!inR ? `<tr><td colspan="2" class="warn">長さ ${L} はこの呼びの範囲（${k[8]}〜${k[9]}）の外です</td></tr>` : !std ? `<tr><td colspan="2" class="warn">長さ ${L} は標準の長さではありません（近いもの：${KEY_L.filter(x => x >= k[8] && x <= k[9]).reduce((a, x) => Math.abs(x - L) < Math.abs(a - L) ? x : a)}）</td></tr>` : ""}`;
+  }
+  o.innerHTML = `
+  <div class="card"><h2>キー</h2>
+    <div class="big">${b} × ${h}</div>
+    <table style="margin-top:6px">
+      <tr><td>幅 b</td><td class="v">${b}　<span class="note">h9 ${pm(keyTol("h9", b))}</span></td></tr>
+      <tr><td>高さ h</td><td class="v">${h}　<span class="note">${sq ? "h9 " + pm(keyTol("h9", h)) : "h11 " + pm(keyTol("h11", h))}</span></td></tr>
+      <tr><td>面取り c</td><td class="v">${c}</td></tr>
+      <tr><td>長さの範囲</td><td class="v">${k[8]}〜${k[9]} <span class="tag">未照合</span></td></tr>
+      ${lTxt}
+    </table></div>
+  <div class="card"><h2>軸の溝</h2><table>
+      <tr><td>溝幅 b1</td><td class="v">${b}　<span class="note">${sh} ${pm(keyTol(sh, b))}</span></td></tr>
+      <tr><td>深さ t1</td><td class="v">${f2(t1)}　<span class="note">+${tt} / 0</span></td></tr>
+      <tr><td>図面の寸法 d − t1</td><td class="v">${f2(d - t1)}　<span class="note">0 / −${tt}</span></td></tr>
+      <tr><td>溝の底の R（r1）</td><td class="v">${r}</td></tr></table></div>
+  <div class="card"><h2>穴（ハブ）の溝</h2><table>
+      <tr><td>溝幅 b2</td><td class="v">${b}　<span class="note">${hu} ${pm(keyTol(hu, b))}</span></td></tr>
+      <tr><td>深さ t2</td><td class="v">${f2(t2)}　<span class="note">+${tt} / 0</span></td></tr>
+      <tr><td>図面の寸法 d + t2</td><td class="v">${f2(d + t2)}　<span class="note">+${tt} / 0</span></td></tr>
+      <tr><td>溝の底の R（r2）</td><td class="v">${r}</td></tr></table>
+    <div class="note">軸径 ${d} は「${k[2]} を超え ${k[3]} 以下」の範囲 → ${b}×${h}。t1 ＋ t2 ＝ ${f2(t1 + t2)}（キーの高さ ${h} より大きく、上にすきまができる）。</div></div>`;
+};
 
 render();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
