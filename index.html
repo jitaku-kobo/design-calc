@@ -93,6 +93,7 @@ const TOOLS = [
   { g: "calc", key: "bearing", ic: "◎", name: "軸受寿命", sub: "基本定格寿命 L10・時間寿命" },
   { g: "calc", key: "cyl", ic: "▭", name: "エアシリンダ", sub: "搬送重量で OK/NG・推力・空気消費量" },
   { g: "calc", key: "motor", ic: "⚙", name: "モータ容量（ボールねじ）", sub: "必要トルク・回転数・慣性モーメント比" },
+  { g: "calc", key: "beam", ic: "⌒", name: "はり・たわみ・断面性能", sub: "断面二次モーメント・曲げモーメント・たわみ・座屈・ねじり" },
   { g: "calc", key: "cvy", ic: "⛓", name: "ケーブルベア専有率", sub: "配線の径と本数から専有率と OK/NG" },
   { g: "mat", key: "alu", ic: "▤", name: "アルミ材の早見", sub: "A1050・A2017・A5052・A6061・A7075 など" },
   { g: "mat", key: "clear", ic: "▢", name: "透明材の早見", sub: "アクリル・ポリカ・塩ビ・PET の違いと選び方" },
@@ -1205,6 +1206,355 @@ CALC.cvy = () => {
     </table>
     <div class="note">専有率：許容以内＝緑、許容＋10% まで＝橙、それ以上＝赤。${useH ? "高さ：80% 以内＝緑、100% まで＝橙、超え＝赤（入らない）" : "断面積入力なので高さの判定はなし。"}</div>`;
 };
+
+// ===== はり・断面性能（たわみ・曲げモーメント・座屈・ねじり） =====
+const sig = v => !isFinite(v) ? "—" : v === 0 ? "0" : Math.abs(v) >= 1000 ? fmt(v, 0) : Math.abs(v) >= 100 ? fmt(v, 1) : Math.abs(v) >= 10 ? fmt(v, 2) : Math.abs(v) >= 0.1 ? fmt(v, 3) : fmt(v, 4);
+const BEAM_MAT = [
+  // 名前, ヤング率 GPa, 密度 kg/m³, 降伏点・耐力 MPa（代表値・目安）
+  ["SS400（一般構造用鋼）", 206, 7850, 245],
+  ["S45C（焼ならし）", 205, 7850, 345],
+  ["SUS304", 193, 7930, 205],
+  ["A5052-H34", 70, 2680, 215],
+  ["A6063-T5（アルミフレーム）", 69, 2690, 145],
+  ["A6061-T6", 69, 2700, 275],
+  ["A7075-T6", 72, 2800, 505],
+];
+// 断面形状：p = [記号, 名前, 初期値, 単位]、pre = よく使う寸法（p と同じ順）
+const SEC = {
+  rect: { n: "角棒・平鋼（長方形）", p: [["b", "幅 B（横）", 50], ["h", "高さ H（縦）", 10]] },
+  round: { n: "丸棒", p: [["d", "直径 d", 20]] },
+  pipe: { n: "丸パイプ", p: [["D", "外径 D", 48.6], ["t", "肉厚 t", 2.3]],
+    pre: [[27.2, 2.3], [34, 2.3], [42.7, 2.3], [48.6, 2.3], [60.5, 2.3], [60.5, 3.2], [76.3, 3.2], [89.1, 3.2], [101.6, 3.2]], nm: v => `φ${v[0]}×${v[1]}` },
+  box: { n: "角パイプ", p: [["B", "幅 B（横）", 50], ["H", "高さ H（縦）", 50], ["t", "肉厚 t", 2.3]],
+    pre: [[25, 25, 1.6], [50, 50, 2.3], [50, 50, 3.2], [75, 75, 3.2], [100, 50, 2.3], [100, 100, 3.2], [100, 100, 4.5], [125, 125, 4.5], [150, 150, 6]], nm: v => `□${v[0]}×${v[1]}×${v[2]}` },
+  hbeam: { n: "H形鋼・I形", p: [["H", "高さ H", 100], ["B", "フランジ幅 B", 100], ["t1", "ウェブ厚 t1", 6], ["t2", "フランジ厚 t2", 8]],
+    pre: [[100, 100, 6, 8], [125, 125, 6.5, 9], [150, 75, 5, 7], [150, 150, 7, 10], [200, 100, 5.5, 8], [200, 200, 8, 12], [250, 125, 6, 9], [250, 250, 9, 14], [300, 150, 6.5, 9], [300, 300, 10, 15]], nm: v => `H${v[0]}×${v[1]}` },
+  chan: { n: "溝形鋼（チャンネル）", p: [["H", "高さ H", 100], ["B", "フランジ幅 B", 50], ["t1", "ウェブ厚 t1", 5], ["t2", "フランジ厚 t2", 7.5]],
+    pre: [[75, 40, 5, 7], [100, 50, 5, 7.5], [125, 65, 6, 8], [150, 75, 6.5, 10], [200, 80, 7.5, 11]], nm: v => `C${v[0]}×${v[1]}` },
+  angle: { n: "山形鋼（アングル）", p: [["A", "縦の辺 A", 50], ["B", "横の辺 B", 50], ["t", "厚さ t", 6]],
+    pre: [[30, 30, 3], [40, 40, 3], [40, 40, 5], [50, 50, 4], [50, 50, 6], [65, 65, 6], [75, 75, 6], [100, 100, 7]], nm: v => `L${v[0]}×${v[1]}×${v[2]}` },
+  tee: { n: "T形", p: [["B", "フランジ幅 B", 50], ["H", "高さ H", 50], ["t1", "ウェブ厚 t1", 6], ["t2", "フランジ厚 t2", 6]] },
+  hex: { n: "六角棒", p: [["s", "対辺 s", 20]] },
+  user: { n: "直接入力（アルミフレームなど）", p: [["Ix", "断面二次モーメント Ix", 2.5, "cm⁴"], ["Zx", "断面係数 Zx", 1.6, "cm³"], ["Iy", "断面二次モーメント Iy", 2.5, "cm⁴"], ["Zy", "断面係数 Zy", 1.6, "cm³"], ["A", "断面積 A", 3, "cm²"], ["kg", "質量", 0.8, "kg/m"]] },
+};
+// 断面性能（mm 単位）。y 上向き、原点は外形の左下
+function secProps(shape, v) {
+  if (!Object.values(v).every(x => x > 0)) return { err: "寸法をすべて正の値で入れてください。" };
+  const bad = { err: "寸法の組み合わせがおかしいです（肉厚が大きすぎるなど）。" };
+  let o = { Ixy: 0 }, rects = null, open = false;
+  switch (shape) {
+    case "round": { const d = v.d; Object.assign(o, { A: Math.PI * d * d / 4, Ix: Math.PI * d ** 4 / 64, W: d, H: d, xc: d / 2, yc: d / 2, circ: [[d / 2, 1]] });
+      o.Iy = o.Ix; o.J = 2 * o.Ix; o.Zt = o.J / (d / 2); break; }
+    case "pipe": { const D = v.D, t = v.t; if (2 * t >= D) return bad; const d = D - 2 * t;
+      Object.assign(o, { A: Math.PI / 4 * (D * D - d * d), Ix: Math.PI / 64 * (D ** 4 - d ** 4), W: D, H: D, xc: D / 2, yc: D / 2, circ: [[D / 2, 1], [d / 2, -1]] });
+      o.Iy = o.Ix; o.J = 2 * o.Ix; o.Zt = o.J / (D / 2); break; }
+    case "hex": { const s = v.s, W = 2 * s / Math.sqrt(3), I = 5 * Math.sqrt(3) / 144 * s ** 4;
+      Object.assign(o, { A: Math.sqrt(3) / 2 * s * s, Ix: I, Iy: I, W, H: s, xc: W / 2, yc: s / 2, J: null,
+        poly: [[0, s / 2], [W / 4, 0], [3 * W / 4, 0], [W, s / 2], [3 * W / 4, s], [W / 4, s]] }); break; }
+    case "rect": { rects = [[0, 0, v.b, v.h, 1]]; const a = Math.max(v.b, v.h), b = Math.min(v.b, v.h), r = b / a;
+      o.J = a * b ** 3 * (1 / 3 - 0.21 * r * (1 - r ** 4 / 12)); o.Zt = a * b * b / (3 + 1.8 * r); break; }
+    case "box": { const { B, H, t } = v; if (2 * t >= Math.min(B, H)) return bad; rects = [[0, 0, B, H, 1], [t, t, B - 2 * t, H - 2 * t, -1]];
+      const Am = (B - t) * (H - t); o.J = 4 * Am * Am * t / (2 * ((B - t) + (H - t))); o.Zt = 2 * Am * t; break; }
+    case "hbeam": { const { H, B, t1, t2 } = v; if (2 * t2 >= H || t1 >= B) return bad; open = true;
+      rects = [[0, 0, B, t2, 1], [0, H - t2, B, t2, 1], [(B - t1) / 2, t2, t1, H - 2 * t2, 1]]; break; }
+    case "chan": { const { H, B, t1, t2 } = v; if (2 * t2 >= H || t1 >= B) return bad; open = true;
+      rects = [[0, 0, t1, H, 1], [t1, 0, B - t1, t2, 1], [t1, H - t2, B - t1, t2, 1]]; break; }
+    case "angle": { const { A, B, t } = v; if (t >= A || t >= B) return bad; open = true;
+      rects = [[0, 0, t, A, 1], [t, 0, B - t, t, 1]]; break; }
+    case "tee": { const { B, H, t1, t2 } = v; if (t2 >= H || t1 >= B) return bad; open = true;
+      rects = [[0, H - t2, B, t2, 1], [(B - t1) / 2, 0, t1, H - t2, 1]]; break; }
+    case "user": { const Ix = v.Ix * 1e4, Iy = v.Iy * 1e4;
+      return { user: true, A: v.A * 100, kgm: v.kg, Ix, Iy, Ixy: 0, Zx: v.Zx * 1e3, Zy: v.Zy * 1e3, Imin: Math.min(Ix, Iy), J: null,
+        ix: Math.sqrt(Ix / (v.A * 100)), iy: Math.sqrt(Iy / (v.A * 100)) }; }
+  }
+  if (rects) {
+    let A = 0, Sx = 0, Sy = 0;
+    rects.forEach(([x, y, w, h, s]) => { A += s * w * h; Sx += s * w * h * (x + w / 2); Sy += s * w * h * (y + h / 2); });
+    const xc = Sx / A, yc = Sy / A;
+    let Ix = 0, Iy = 0, Ixy = 0;
+    rects.forEach(([x, y, w, h, s]) => { const a = w * h, dx = x + w / 2 - xc, dy = y + h / 2 - yc;
+      Ix += s * (w * h ** 3 / 12 + a * dy * dy); Iy += s * (h * w ** 3 / 12 + a * dx * dx); Ixy += s * a * dx * dy; });
+    const W = Math.max(...rects.map(r => r[0] + r[2])), H = Math.max(...rects.map(r => r[1] + r[3]));
+    Object.assign(o, { A, xc, yc, Ix, Iy, Ixy, W, H, rects });
+    if (open) { // 開いた断面：薄い長方形の和で近似
+      o.J = rects.reduce((s, r) => s + Math.max(r[2], r[3]) * Math.min(r[2], r[3]) ** 3 / 3, 0);
+      o.Zt = o.J / Math.max(...rects.map(r => Math.min(r[2], r[3])));
+    }
+  }
+  o.Zx1 = o.Ix / (o.H - o.yc); o.Zx2 = o.Ix / o.yc; o.Zx = Math.min(o.Zx1, o.Zx2);
+  o.Zy1 = o.Iy / (o.W - o.xc); o.Zy2 = o.Iy / o.xc; o.Zy = Math.min(o.Zy1, o.Zy2);
+  if (shape === "hex") { o.Zx = o.Zx1 = o.Zx2 = o.Ix / (v.s / 2); o.Zy = o.Zy1 = o.Zy2 = o.Iy / (o.W / 2); }
+  o.Imin = (o.Ix + o.Iy) / 2 - Math.sqrt(((o.Ix - o.Iy) / 2) ** 2 + o.Ixy ** 2);
+  o.ix = Math.sqrt(o.Ix / o.A); o.iy = Math.sqrt(o.Iy / o.A);
+  o.open = open;
+  return o;
+}
+// はりの計算（有限要素法、曲げ要素 160 個＋荷重点）。y 上向き、荷重は下向きが正
+// sup: cant＝片持ち（左固定）, ss＝両端支持, ff＝両端固定, fp＝左固定・右支持
+function beamFEM(sup, L, EI, P, a, q) {
+  const NE = 160, xs = [];
+  for (let i = 0; i <= NE; i++) xs.push(L * i / NE);
+  if (P && a > 0 && a < L && !xs.some(x => Math.abs(x - a) < L * 1e-9)) { xs.push(a); xs.sort((p, r) => p - r); }
+  const n = xs.length, nd = 2 * n;
+  const K = Array.from({ length: nd }, () => new Float64Array(nd)), F = new Float64Array(nd);
+  for (let e = 0; e < n - 1; e++) {
+    const l = xs[e + 1] - xs[e], c = EI / (l * l * l);
+    const ke = [[12, 6 * l, -12, 6 * l], [6 * l, 4 * l * l, -6 * l, 2 * l * l], [-12, -6 * l, 12, -6 * l], [6 * l, 2 * l * l, -6 * l, 4 * l * l]];
+    const fe = [-q * l / 2, -q * l * l / 12, -q * l / 2, q * l * l / 12];
+    for (let i = 0; i < 4; i++) { F[2 * e + i] += fe[i]; for (let j = 0; j < 4; j++) K[2 * e + i][2 * e + j] += c * ke[i][j]; }
+  }
+  let ia = 0; xs.forEach((x, i) => { if (Math.abs(x - a) < Math.abs(xs[ia] - a)) ia = i; });
+  F[2 * ia] -= P;
+  const fix = sup === "ss" ? [0, nd - 2] : sup === "cant" ? [0, 1] : sup === "ff" ? [0, 1, nd - 2, nd - 1] : [0, 1, nd - 2];
+  const free = [...Array(nd).keys()].filter(i => !fix.includes(i)), m = free.length, BW = 4;
+  const A = free.map(i => Float64Array.from(free.map(j => K[i][j]))), b = Float64Array.from(free.map(i => F[i]));
+  for (let k = 0; k < m; k++) { // 帯行列・正定値なのでピボットなしで消去
+    const km = Math.min(m, k + BW + 1);
+    for (let i = k + 1; i < km; i++) { const f = A[i][k] / A[k][k]; if (!f) continue; for (let j = k; j < km; j++) A[i][j] -= f * A[k][j]; b[i] -= f * b[k]; }
+  }
+  const y = new Float64Array(m), u = new Float64Array(nd);
+  for (let k = m - 1; k >= 0; k--) { let s = b[k]; for (let j = k + 1; j < Math.min(m, k + BW + 1); j++) s -= A[k][j] * y[j]; y[k] = s / A[k][k]; }
+  free.forEach((d, i) => u[d] = y[i]);
+  const R = {}; // 反力（上向き正）と反力モーメント（反時計回り正）
+  fix.forEach(d => { let s = -F[d]; for (let j = 0; j < nd; j++) s += K[d][j] * u[j]; R[d] = s; });
+  const R0 = R[0] || 0, C0 = R[1] || 0, RL = R[nd - 2] || 0, CL = R[nd - 1] || 0;
+  // 曲げモーメント（下側が引張＝正）とせん断力：左側の力のつり合いから
+  const Mx = x => R0 * x - C0 - (x > a ? P * (x - a) : 0) - q * x * x / 2;
+  const Vx = x => R0 - (x > a ? P : 0) - q * x;
+  const NS = 400, ms = [];
+  for (let i = 0; i <= NS; i++) ms.push(L * i / NS);
+  if (a > 0 && a < L) ms.push(a);
+  ms.sort((p, r) => p - r);
+  const M = ms.map(x => [x, Mx(x)]);
+  const e = L * 1e-9, vs = [e, L - e, ...ms.slice(1).map((x, i) => (x + ms[i]) / 2)];
+  if (a > 0 && a < L) vs.push(a - e, a + e);
+  const Vmax = Math.max(...vs.map(x => Math.abs(Vx(x))));
+  const def = xs.map((x, i) => -u[2 * i]);
+  let id = 0; def.forEach((d, i) => { if (Math.abs(d) > Math.abs(def[id])) id = i; });
+  let mi = 0; M.forEach((p, i) => { if (Math.abs(p[1]) > Math.abs(M[mi][1])) mi = i; });
+  let th = 0; for (let i = 0; i < n; i++) th = Math.max(th, Math.abs(u[2 * i + 1]));
+  return { xs, def, dmax: Math.abs(def[id]), xd: xs[id], M, Mmax: Math.abs(M[mi][1]), xm: M[mi][0], Vmax, th, R0, C0, RL, CL };
+}
+function secSvg(s, horiz) {
+  if (s.user) return "";
+  const sc = Math.min(120 / s.W, 110 / s.H), ox = 110 - s.W * sc / 2, oy = 22 + (110 - s.H * sc) / 2;
+  const X = x => ox + x * sc, Y = y => oy + (s.H - y) * sc;
+  let g = "";
+  if (s.rects) s.rects.forEach(([x, y, w, h, k]) => g += `<rect x="${X(x)}" y="${Y(y + h)}" width="${w * sc}" height="${h * sc}" fill="${k > 0 ? "#9cc3a6" : "#fff"}"/>`);
+  if (s.circ) s.circ.forEach(([r, k]) => g += `<circle cx="${X(s.xc)}" cy="${Y(s.yc)}" r="${r * sc}" fill="${k > 0 ? "#9cc3a6" : "#fff"}" stroke="#2b5d3a"/>`);
+  if (s.poly) g += `<polygon points="${s.poly.map(p => X(p[0]) + "," + Y(p[1])).join(" ")}" fill="#9cc3a6" stroke="#2b5d3a"/>`;
+  g += `<line x1="${X(0) - 14}" y1="${Y(s.yc)}" x2="${X(s.W) + 14}" y2="${Y(s.yc)}" stroke="#555" stroke-dasharray="4 3"/><text x="${X(s.W) + 16}" y="${Y(s.yc) + 4}" font-size="12">x</text>`;
+  g += `<line x1="${X(s.xc)}" y1="${Y(s.H) - 10}" x2="${X(s.xc)}" y2="${Y(0) + 10}" stroke="#555" stroke-dasharray="4 3"/><text x="${X(s.xc) + 4}" y="${Y(0) + 20}" font-size="12">y</text>`;
+  g += `<circle cx="${X(s.xc)}" cy="${Y(s.yc)}" r="2.5" fill="#b3261e"/>`;
+  const ar = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#b3261e" stroke-width="2.5"/>` +
+    (y1 === y2 ? `<path d="M${x2} ${y2} l-8 -5 v10 z" fill="#b3261e"/>` : `<path d="M${x2} ${y2} l-5 -8 h10 z" fill="#b3261e"/>`);
+  g += horiz ? ar(4, Y(s.yc) - 18, X(0) - 6, Y(s.yc) - 18) + `<text x="2" y="${Y(s.yc) - 24}" font-size="11" fill="#b3261e">荷重</text>`
+    : ar(X(s.xc) - 30, 2, X(s.xc) - 30, Y(s.H) - 4) + `<text x="${X(s.xc) - 26}" y="12" font-size="11" fill="#b3261e">荷重</text>`;
+  return `<svg viewBox="0 0 240 158" width="100%" style="max-width:300px;display:block;margin:0 auto">${g}</svg>`;
+}
+function beamSvg(sup, L, a, P, q, r) {
+  const X0 = 30, X1 = 310, Y = 52, sx = x => X0 + (X1 - X0) * x / L;
+  const arrow = (x, y1, y2, c, w) => `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2 - 6}" stroke="${c}" stroke-width="${w}"/><path d="M${x} ${y2} l-4 -7 h8 z" fill="${c}"/>`;
+  const wall = x => { const d = x < 100 ? -1 : 1; let s = `<line x1="${x}" y1="${Y - 20}" x2="${x}" y2="${Y + 20}" stroke="#333" stroke-width="2"/>`;
+    for (let yy = Y - 20; yy < Y + 18; yy += 6) s += `<line x1="${x}" y1="${yy}" x2="${x + d * 7}" y2="${yy + 6}" stroke="#333"/>`; return s; };
+  const pin = x => `<path d="M${x} ${Y + 3} l-8 13 h16 z" fill="#fff" stroke="#333" stroke-width="1.5"/><line x1="${x - 11}" y1="${Y + 19}" x2="${x + 11}" y2="${Y + 19}" stroke="#333"/>`;
+  let g = (sup === "ss" ? pin(X0) : wall(X0)) + (sup === "ff" ? wall(X1) : sup === "cant" ? "" : pin(X1));
+  if (q > 0) { g += `<line x1="${X0}" y1="${Y - 26}" x2="${X1}" y2="${Y - 26}" stroke="#a15c00"/>`; for (let i = 0; i <= 14; i++) g += arrow(X0 + i * (X1 - X0) / 14, Y - 26, Y - 3, "#a15c00", 1); }
+  if (P > 0) g += arrow(sx(a), Y - 46, Y - 3, "#b3261e", 3) + `<text x="${sx(a) + 6}" y="${Y - 36}" font-size="12" fill="#b3261e">P</text>`;
+  if (r.dmax > 0) {
+    g += `<polyline points="${r.xs.map((x, i) => sx(x).toFixed(1) + "," + (Y + 30 * r.def[i] / r.dmax).toFixed(1)).join(" ")}" fill="none" stroke="#1f6fb2" stroke-width="2" stroke-dasharray="5 3"/>`;
+    g += `<text x="${Math.min(Math.max(sx(r.xd), 50), 290)}" y="${Y + 46}" font-size="11" fill="#1f6fb2" text-anchor="middle">最大たわみ</text>`;
+  }
+  g += `<line x1="${X0}" y1="${Y}" x2="${X1}" y2="${Y}" stroke="#2b5d3a" stroke-width="4"/>`;
+  return `<svg viewBox="0 0 340 102" width="100%">${g}</svg>`;
+}
+function bmdSvg(L, M) {
+  const X0 = 30, X1 = 310, Y = 44, sx = x => X0 + (X1 - X0) * x / L;
+  const mx = Math.max(...M.map(p => Math.abs(p[1]))) || 1, sy = m => Y + 32 * m / mx;
+  let g = `<polygon points="${X0},${Y} ${M.map(p => sx(p[0]).toFixed(1) + "," + sy(p[1]).toFixed(1)).join(" ")} ${X1},${Y}" fill="#cfe0d3" stroke="#2b5d3a"/>`;
+  g += `<line x1="${X0}" y1="${Y}" x2="${X1}" y2="${Y}" stroke="#333"/>`;
+  const hi = M.reduce((p, c) => c[1] > p[1] ? c : p), lo = M.reduce((p, c) => c[1] < p[1] ? c : p);
+  const lab = (p, dy) => `<text x="${Math.min(Math.max(sx(p[0]), 40), 300)}" y="${sy(p[1]) + dy}" font-size="11" text-anchor="middle">${sig(p[1] / 1000)} N·m</text>`;
+  if (hi[1] > mx * 1e-6) g += lab(hi, 13);
+  if (lo[1] < -mx * 1e-6) g += lab(lo, -5);
+  return `<svg viewBox="0 0 340 92" width="100%">${g}</svg><div class="note" style="text-align:center">曲げモーメント図（下に出ている所は はりの下側が引張、上は上側が引張）</div>`;
+}
+PAGES.beam = () => {
+  const boxes = Object.entries(SEC).map(([k, s]) => `<div id="b_box_${k}" style="display:none">
+    ${s.pre ? `<div class="note">よく使う寸法（押すと入る）</div><div class="seg chips">${s.pre.map((v, i) => `<button data-s="${k}" data-i="${i}">${s.nm(v)}</button>`).join("")}</div>` : ""}
+    ${s.p.map(p => row(p[1], `b_${k}_${p[0]}`, p[2], p[3] || "mm")).join("")}</div>`).join("");
+  $("app").innerHTML = `
+  <div class="card"><h2>断面の形</h2>
+    ${sel("形状", "b_shape", Object.entries(SEC).map(([k, s]) => [k, s.n]))}
+    ${boxes}
+    <div id="b_fig"></div>
+    <div id="b_sec"></div>
+  </div>
+  <div class="card"><h2>材料</h2>
+    ${sel("材料", "b_mat", [...BEAM_MAT.map((m, i) => [i, m[0]]), ["x", "その他（下に直接入力）"]])}
+    ${row("ヤング率 E", "b_E", 206, "GPa（鋼 約206、アルミ 約70）")}
+    ${row("密度", "b_rho", 7850, "kg/m³")}
+    ${row("降伏点・耐力", "b_sy", 245, "MPa（代表値・目安）")}
+  </div>
+  <div class="card"><h2>はりの条件</h2>
+    ${sel("支え方", "b_sup", [["ss", "両端支持（両端を乗せる）"], ["cant", "片持ち（左端を固定）"], ["ff", "両端固定"], ["fp", "左固定・右は支持"]])}
+    ${sel("断面の置き方", "b_dir", [["v", "図のまま（x 軸まわりに曲がる）"], ["h", "90°倒す（y 軸まわりに曲がる）"]])}
+    ${row("長さ L（支点間）", "b_L", 1000, "mm")}
+    ${sel("荷重の単位", "b_unit", [["N", "N"], ["kg", "kg（重さで入れる）"]])}
+    ${row("集中荷重 P", "b_P", 100, "")}
+    ${row("P の位置 a（左端から）", "b_a", "", "mm　空欄＝中央（片持ちは先端）", 'placeholder="空欄＝自動"')}
+    ${row("等分布荷重（全長にかかる合計）", "b_W", 0, "")}
+    ${sel("自重", "b_self", [["1", "入れる"], ["0", "入れない"]])}
+    ${row("許容たわみ L /", "b_lim", 1000, "（L/1000 など）")}
+    ${row("必要な安全率（降伏に対して）", "b_sf", 2, "")}
+  </div>
+  <div class="card"><h2>結果</h2><div id="b_out"></div></div>
+  <div class="card"><h2>座屈（柱に圧縮がかかるとき）</h2>
+    ${row("圧縮荷重", "b_cP", 1000, "単位は上の「荷重の単位」")}
+    ${row("柱の長さ", "b_cL", 1000, "mm")}
+    ${sel("端の条件", "b_cK", [["1", "両端ピン（K=1.0）"], ["2", "一端固定・他端自由（K=2.0）"], ["0.7", "一端固定・他端ピン（K=0.7）"], ["0.5", "両端固定（K=0.5）"]])}
+    <div id="b_buck"></div>
+  </div>
+  <div class="card"><h2>ねじり（軸をねじるとき）</h2>
+    ${row("トルク T", "b_tT", 10, "N·m")}
+    ${row("ねじられる長さ", "b_tL", 500, "mm")}
+    <div id="b_tor"></div>
+  </div>
+  <details class="card"><summary style="cursor:pointer;font-weight:700;color:var(--main)">公式集（よくあるケース）</summary>
+    <div style="overflow-x:auto"><table style="margin-top:8px;font-size:13px">
+      <tr><th>支え方・荷重</th><th>最大曲げモーメント</th><th>最大たわみ</th></tr>
+      <tr><td>片持ち・先端に P</td><td>PL</td><td>PL³ / 3EI</td></tr>
+      <tr><td>片持ち・等分布 W（=wL）</td><td>WL / 2</td><td>WL³ / 8EI</td></tr>
+      <tr><td>両端支持・中央に P</td><td>PL / 4</td><td>PL³ / 48EI</td></tr>
+      <tr><td>両端支持・等分布 W</td><td>WL / 8</td><td>5WL³ / 384EI</td></tr>
+      <tr><td>両端固定・中央に P</td><td>PL / 8</td><td>PL³ / 192EI</td></tr>
+      <tr><td>両端固定・等分布 W</td><td>WL / 12</td><td>WL³ / 384EI</td></tr>
+      <tr><td>固定・支持・中央に P</td><td>3PL / 16</td><td>PL³ / 107EI（≒ 0.00932）</td></tr>
+      <tr><td>固定・支持・等分布 W</td><td>WL / 8</td><td>WL³ / 185EI</td></tr>
+    </table></div>
+    <div style="overflow-x:auto"><table style="margin-top:10px;font-size:13px">
+      <tr><th>断面</th><th>断面二次モーメント I</th><th>断面係数 Z</th></tr>
+      <tr><td>長方形 b×h</td><td>bh³ / 12</td><td>bh² / 6</td></tr>
+      <tr><td>丸棒 d</td><td>πd⁴ / 64</td><td>πd³ / 32</td></tr>
+      <tr><td>丸パイプ D, d</td><td>π(D⁴−d⁴) / 64</td><td>π(D⁴−d⁴) / 32D</td></tr>
+      <tr><td>角パイプ B×H（内 b×h）</td><td>(BH³−bh³) / 12</td><td>(BH³−bh³) / 6H</td></tr>
+      <tr><td>六角 対辺 s</td><td>0.0601 s⁴</td><td>0.120 s³（平らな面が上下）</td></tr>
+    </table></div>
+    <div class="note">曲げ応力 σ = M / Z、たわみは L の 3 乗に比例・EI に反比例。同じ高さなら、たわみに効くのは高さの 3 乗です（板を立てて使うと強い）。</div>
+  </details>
+  <div class="card note"><b>計算のしかた</b>：断面性能は寸法から計算します。H形鋼・溝形・山形は根元や先端の丸み r を入れていないので、JIS の表と数 % ずれます（例：H100×100 の Ix は 2% 小さめ、L50×50×6 の Ix は 4% 大きめ、C100×50 の Iy は 13% 大きめ）。形鋼は JIS の表の値を「直接入力」で入れるのが確実です。
+  はりは曲げの有限要素法（要素 160 個）で解き、上の公式と一致することを確認しています。曲げ応力は断面係数の小さい方の側で計算します。<br>
+  <b>前提と限界</b>：材料は弾性の範囲、たわみは小さい前提。せん断によるたわみ（短くて背の高いはり）、穴や段付きの応力集中、ボルト締結部のすべり・ゆるみは入っていません。
+  溝形・山形・T形は、荷重が断面の中心（せん断中心）からずれるとねじれや斜めのたわみが出ます。山形の座屈は最小の主軸（斜めの軸）で計算しています。
+  ねじりは丸・パイプ・角パイプが正確で、長方形は近似式、H・溝・山形・T（開いた断面）は薄板の近似です（ねじりにはとても弱い）。
+  座屈は細長い柱でオイラーの式、短い柱でジョンソンの式。材料の値は代表値なので、強度計算はミルシートや JIS の規格値で確認してください。</div>`;
+  document.querySelectorAll("#app .chips button").forEach(btn => btn.onclick = () => {
+    const s = SEC[btn.dataset.s], v = s.pre[+btn.dataset.i];
+    s.p.forEach((p, i) => $(`b_${btn.dataset.s}_${p[0]}`).value = v[i]);
+    CALC.beam(); saveInputs("beam");
+  });
+  document.querySelectorAll("#app select").forEach(e => e.closest("label").style.gridTemplateColumns = "100px 1fr");
+  $("b_mat").addEventListener("change", () => {
+    const m = BEAM_MAT[$("b_mat").value];
+    if (m) { $("b_E").value = m[1]; $("b_rho").value = m[2]; $("b_sy").value = m[3]; }
+    CALC.beam(); saveInputs("beam");
+  });
+};
+CALC.beam = () => {
+  const shape = $("b_shape").value;
+  Object.keys(SEC).forEach(k => $("b_box_" + k).style.display = k === shape ? "" : "none");
+  const v = {}; SEC[shape].p.forEach(p => v[p[0]] = num(`b_${shape}_${p[0]}`));
+  const s = secProps(shape, v);
+  if (s.err) { $("b_fig").innerHTML = ""; $("b_sec").innerHTML = `<div class="ng">${s.err}</div>`; ["b_out", "b_buck", "b_tor"].forEach(id => $(id).innerHTML = ""); return; }
+  const E = num("b_E") * 1000, sy = num("b_sy"), horiz = $("b_dir").value === "h";
+  const kgm = s.user ? s.kgm : num("b_rho") * s.A * 1e-6;
+  // --- 断面性能 ---
+  const mm4 = I => `${sig(I)} mm⁴<br><span class="note">${sig(I / 1e4)} cm⁴</span>`, mm3 = Z => `${sig(Z)} mm³<br><span class="note">${sig(Z / 1e3)} cm³</span>`;
+  const asym = (a, b) => Math.abs(a - b) > 0.005 * Math.max(a, b);
+  $("b_fig").innerHTML = secSvg(s, horiz);
+  $("b_sec").innerHTML = `<table>
+    <tr><td>断面積 A</td><td class="v">${sig(s.A)} mm²<br><span class="note">${sig(s.A / 100)} cm²</span></td></tr>
+    <tr><td>質量（1 m あたり）</td><td class="v">${sig(kgm)} kg/m</td></tr>
+    <tr><td>断面二次モーメント Ix</td><td class="v">${mm4(s.Ix)}</td></tr>
+    <tr><td>断面係数 Zx${!s.user && asym(s.Zx1, s.Zx2) ? "<br><span class='note'>上側 " + sig(s.Zx1) + "／下側 " + sig(s.Zx2) + " mm³（小さい方を使う）</span>" : ""}</td><td class="v">${mm3(s.Zx)}</td></tr>
+    <tr><td>断面二次モーメント Iy</td><td class="v">${mm4(s.Iy)}</td></tr>
+    <tr><td>断面係数 Zy${!s.user && asym(s.Zy1, s.Zy2) ? "<br><span class='note'>右側 " + sig(s.Zy1) + "／左側 " + sig(s.Zy2) + " mm³（小さい方を使う）</span>" : ""}</td><td class="v">${mm3(s.Zy)}</td></tr>
+    <tr><td>断面二次半径 ix ／ iy</td><td class="v">${sig(s.ix)} ／ ${sig(s.iy)} mm</td></tr>
+    ${!s.user && (asym(s.yc, s.H / 2) || asym(s.xc, s.W / 2)) ? `<tr><td>図心の位置（赤い点）</td><td class="v">下から ${sig(s.yc)} mm<br>左から ${sig(s.xc)} mm</td></tr>` : ""}
+    ${Math.abs(s.Ixy) > 1e-6 * s.Ix ? `<tr><td>最小の断面二次モーメント（斜めの主軸）</td><td class="v">${mm4(s.Imin)}</td></tr>` : ""}
+    <tr><td>断面二次極モーメント Ip（= Ix + Iy）</td><td class="v">${mm4(s.Ix + s.Iy)}</td></tr>
+    <tr><td>ねじり定数 J</td><td class="v">${s.J ? mm4(s.J) : "—"}</td></tr>
+    <tr><td>ねじりの断面係数 Zp</td><td class="v">${s.J ? mm3(s.Zt) : "—"}</td></tr>
+  </table>${s.user ? `<div class="note">アルミフレームなどはカタログの値（cm⁴、cm³）をそのまま入れてください。</div>` : ""}`;
+  // --- はり ---
+  const I = horiz ? s.Iy : s.Ix, Z = horiz ? s.Zy : s.Zx;
+  const kf = $("b_unit").value === "kg" ? G : 1, uN = kf === 1 ? "N" : "kg";
+  const L = num("b_L"), P = (num("b_P") || 0) * kf, Wd = (num("b_W") || 0) * kf, sup = $("b_sup").value;
+  let a = num("b_a"); if (!(a >= 0 && a <= L)) a = sup === "cant" ? L : L / 2;
+  const qs = $("b_self").value === "1" ? kgm * G / 1000 : 0, q = (L > 0 ? Wd / L : 0) + qs;
+  if (!(L > 0 && E > 0)) { $("b_out").innerHTML = `<div class="note">長さとヤング率を入れてください。</div>`; }
+  else {
+    const r = beamFEM(sup, L, E * I, P, a, q);
+    const sig_b = r.Mmax / Z, sf = sy / sig_b, need = num("b_sf") || 1;
+    const lim = num("b_lim"), dA = lim > 0 ? L / lim : NaN, dr = r.dmax / dA;
+    const cD = !(dA > 0) ? "" : dr <= 0.8 ? "ok" : dr <= 1 ? "warn" : "ng";
+    const cS = !(sig_b > 0) ? "" : sf >= need ? "ok" : sf >= 1 ? "warn" : "ng";
+    const fixL = sup !== "ss", fixR = sup === "ff";
+    $("b_out").innerHTML = `
+      <div class="note">最大たわみ</div><div class="big ${cD}">${sig(r.dmax)} mm <span style="font-size:15px">（L / ${r.dmax > 0 ? fmt(L / r.dmax, 0) : "∞"}）</span></div>
+      ${beamSvg(sup, L, a, P, q, r)}
+      ${bmdSvg(L, r.M)}
+      <table>
+        <tr><td>最大たわみの位置（左端から）</td><td class="v">${sig(r.xd)} mm</td></tr>
+        <tr><td>許容たわみ（L/${fmt(lim, 0)}）</td><td class="v ${cD}">${sig(dA)} mm（${fmt(dr * 100, 0)} %）</td></tr>
+        <tr><td>最大のたわみ角</td><td class="v">${sig(r.th * 180 / Math.PI)}°</td></tr>
+        <tr><td>最大曲げモーメント M</td><td class="v">${sig(r.Mmax / 1000)} N·m</td></tr>
+        <tr><td>　その位置（左端から）</td><td class="v">${sig(r.xm)} mm</td></tr>
+        <tr><td>最大曲げ応力 σ = M / Z</td><td class="v">${sig(sig_b)} MPa</td></tr>
+        <tr><td>安全率（降伏点 ${fmt(sy, 0)} MPa ÷ σ）</td><td class="v ${cS}">${sig(sf)}</td></tr>
+        <tr><td>最大せん断力 ／ 平均せん断応力</td><td class="v">${sig(r.Vmax)} N ／ ${sig(r.Vmax / s.A)} MPa</td></tr>
+        <tr><td>左の支点の反力${fixL ? "・モーメント" : ""}</td><td class="v">${sig(r.R0)} N${fixL ? "<br>" + sig(Math.abs(r.C0) / 1000) + " N·m" : ""}</td></tr>
+        ${sup !== "cant" ? `<tr><td>右の支点の反力${fixR ? "・モーメント" : ""}</td><td class="v">${sig(r.RL)} N${fixR ? "<br>" + sig(Math.abs(r.CL) / 1000) + " N·m" : ""}</td></tr>` : ""}
+        <tr><td>荷重の内訳</td><td class="v">P ${sig(P)} N<br>等分布 ${sig(Wd)} N<br>自重 ${sig(qs * L)} N</td></tr>
+        <tr><td>曲げ剛性 EI（${horiz ? "y" : "x"} 軸まわり）</td><td class="v">${sig(E * I / 1e6)} N·m²</td></tr>
+      </table>
+      <div class="note">たわみ：許容の 80% 以内＝緑、100% まで＝橙、超え＝赤。安全率：必要な値（${fmt(need, 1)}）以上＝緑、1 以上＝橙、1 未満（降伏する）＝赤。
+      目安：一般の機械フレーム L/1000〜L/3000、カバー・架台 L/300〜L/500（精度が要る所は別に決める）。</div>`;
+  }
+  // --- 座屈 ---
+  const Pc = (num("b_cP") || 0) * kf, K = parseFloat($("b_cK").value), Lc = num("b_cL");
+  const imin = Math.sqrt(s.Imin / s.A), lam = K * Lc / imin, lamC = Math.PI * Math.sqrt(2 * E / sy);
+  const euler = lam >= lamC, scr = euler ? Math.PI ** 2 * E / lam ** 2 : sy * (1 - sy * lam * lam / (4 * Math.PI ** 2 * E));
+  const Pcr = scr * s.A, bsf = Pcr / Pc;
+  const cB = bsf >= 3 ? "ok" : bsf >= 1.5 ? "warn" : "ng";
+  $("b_buck").innerHTML = Pc > 0 && Lc > 0 ? `
+    <div class="note">座屈荷重</div><div class="big ${cB}">${sig(Pcr)} N <span style="font-size:15px">（安全率 ${sig(bsf)}）</span></div>
+    <table>
+      <tr><td>最小の断面二次モーメント</td><td class="v">${sig(s.Imin)} mm⁴</td></tr>
+      <tr><td>最小の断面二次半径 i</td><td class="v">${sig(imin)} mm</td></tr>
+      <tr><td>細長比 λ = K·ℓ / i</td><td class="v">${sig(lam)}</td></tr>
+      <tr><td>使った式</td><td class="v">${euler ? "オイラー（細長い柱）" : "ジョンソン（短い柱）"}<br><span class="note">境目 λ = ${sig(lamC)}</span></td></tr>
+      <tr><td>座屈応力</td><td class="v">${sig(scr)} MPa</td></tr>
+      <tr><td>圧縮応力 P / A</td><td class="v">${sig(Pc / s.A)} MPa</td></tr>
+      <tr><td>圧縮荷重（${uN} 入力）</td><td class="v">${sig(Pc)} N</td></tr>
+    </table>
+    <div class="note">安全率 3 以上＝緑、1.5〜3＝橙、1.5 未満＝赤（座屈は急に起きるので、曲げより大きめの安全率で見る）。
+    式：オイラー Pcr = π²EI / (Kℓ)²、ジョンソン σcr = σy {1 − σy λ² / (4π²E)}。</div>` : `<div class="note">圧縮荷重と長さを入れてください。</div>`;
+  // --- ねじり ---
+  const T = (num("b_tT") || 0) * 1000, Lt = num("b_tL"), Gm = E / 2.6;
+  if (!s.J) $("b_tor").innerHTML = `<div class="note">この断面（${SEC[shape].n}）はねじりの計算に対応していません。</div>`;
+  else {
+    const tau = T / s.Zt, ang = T * Lt / (Gm * s.J) * 180 / Math.PI, tsf = 0.577 * sy / tau;
+    const cT = tsf >= (num("b_sf") || 1) ? "ok" : tsf >= 1 ? "warn" : "ng";
+    $("b_tor").innerHTML = `<table>
+      <tr><td>最大せん断応力 τ = T / Zp</td><td class="v">${sig(tau)} MPa</td></tr>
+      <tr><td>ねじれ角 θ = T·ℓ / (G·J)</td><td class="v">${sig(ang)}°</td></tr>
+      <tr><td>安全率（せん断降伏 0.577σy ÷ τ）</td><td class="v ${cT}">${sig(tsf)}</td></tr>
+      <tr><td>横弾性係数 G（= E / 2.6）</td><td class="v">${sig(Gm / 1000)} GPa</td></tr>
+    </table>${s.open ? `<div class="note warn">開いた断面（H・溝・山形・T）はねじりにとても弱く、値も近似です。ねじりがかかる所は角パイプ・丸パイプを使います。</div>` : ""}`;
+  }
+};
+// ===== はり ここまで =====
 
 render();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
