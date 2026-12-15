@@ -93,6 +93,7 @@ const TOOLS = [
   { g: "calc", key: "bearing", ic: "◎", name: "軸受寿命", sub: "基本定格寿命 L10・時間寿命" },
   { g: "calc", key: "cyl", ic: "▭", name: "エアシリンダ", sub: "搬送重量で OK/NG・推力・空気消費量" },
   { g: "calc", key: "motor", ic: "⚙", name: "モータ容量（ボールねじ）", sub: "必要トルク・回転数・慣性モーメント比" },
+  { g: "calc", key: "cvy", ic: "⛓", name: "ケーブルベア専有率", sub: "配線の径と本数から専有率と OK/NG" },
   { g: "mat", key: "alu", ic: "▤", name: "アルミ材の早見", sub: "A1050・A2017・A5052・A6061・A7075 など" },
   { g: "mat", key: "clear", ic: "▢", name: "透明材の早見", sub: "アクリル・ポリカ・塩ビ・PET の違いと選び方" },
   { g: "mat", key: "stock", ic: "▥", name: "流通材料・曲げR", sub: "鉄・アルミの板厚・丸棒径、素材選び、曲げの最小R" },
@@ -1128,6 +1129,81 @@ CALC.motor = () => {
       <tr><td>軸方向の力 F</td><td class="v">${fmt(F, 1)} N</td></tr>
     </table>
     <div class="note">緑＝余裕あり、橙＝ぎりぎり（80〜100%）、赤＝超えている</div>`;
+};
+
+// ===== ケーブルベア専有率 =====
+const CVY_N = 8; // 配線の行数
+PAGES.cvy = () => {
+  const def = [[8, 4], [6, 2]];
+  const rows = Array.from({ length: CVY_N }, (_, i) => `<div style="display:grid;grid-template-columns:28px 1fr 1fr;gap:8px;align-items:center;margin:6px 0">
+      <span class="note">${i + 1}</span>
+      <input id="v_d${i}" type="number" inputmode="decimal" placeholder="径 mm" value="${def[i] ? def[i][0] : ""}">
+      <input id="v_n${i}" type="number" inputmode="numeric" placeholder="本数" value="${def[i] ? def[i][1] : ""}"></div>`).join("");
+  $("app").innerHTML = `
+  <div class="card"><h2>ケーブルベアの内寸</h2>
+    <input type="hidden" id="v_mode" value="wh">
+    <div class="seg" id="v_mseg"><button data-v="wh">縦横の寸法で入力</button><button data-v="a">断面積を直接入力</button></div>
+    <div id="v_whbox">${row("内寸幅 W", "v_w", 50, "mm")}
+    ${row("内寸高さ H", "v_h", 25, "mm")}</div>
+    <div id="v_abox">${row("内寸の断面積", "v_a", 1250, "mm²")}
+    <div class="note">断面積だけのときは、太い配線が高さに入るかの判定はしません。</div></div>
+    ${row("許容専有率", "v_lim", 60, "% 一般 60、高収納品 70")}
+  </div>
+  <div class="card"><h2>配線（径と本数）</h2>
+    <div style="display:grid;grid-template-columns:28px 1fr 1fr;gap:8px" class="note"><span></span><span>外径 mm</span><span>本数</span></div>
+    ${rows}
+    <div class="note">使わない行は空欄のままで OK。</div>
+  </div>
+  <div class="card"><h2>結果</h2><div id="v_out"></div></div>
+  <div class="card note"><b>式</b>：配線 1 本の面積 = 外径 d の二乗（d × d、円ではなく四角で見る）。専有率 = Σ(d² × 本数) ÷ (W × H) × 100。<br>
+  <b>判定の目安</b>：専有率は内寸 W×H の 60% 以内（高収納のシリーズは 70% まで）、いちばん太い配線の外径は内寸高さの 80% 以内（ミスミ ケーブルベアの選定資料の目安）。
+  緑＝OK、橙＝ぎりぎり、赤＝NG。<br>
+  <b>注意</b>：太さが大きく違う配線を混ぜるときは仕切板で分ける。ケーブルベアの中で配線を結束・固定しない。
+  最終的には使うケーブルベアのメーカーの選定資料で確認してください。</div>`;
+  document.querySelectorAll("#v_mseg button").forEach(b => b.onclick = () => {
+    $("v_mode").value = b.dataset.v; CALC.cvy(); saveInputs("cvy");
+  });
+};
+CALC.cvy = () => {
+  const mode = $("v_mode").value === "a" ? "a" : "wh";
+  document.querySelectorAll("#v_mseg button").forEach(b => b.classList.toggle("on", b.dataset.v === mode));
+  $("v_whbox").style.display = mode === "wh" ? "" : "none";
+  $("v_abox").style.display = mode === "a" ? "" : "none";
+  const W = num("v_w"), H = mode === "wh" ? num("v_h") : NaN, lim = num("v_lim");
+  let sum = 0, cnt = 0, dmax = 0;
+  const lines = [];
+  for (let i = 0; i < CVY_N; i++) {
+    const d = parseFloat($("v_d" + i).value), n = parseFloat($("v_n" + i).value);
+    if (!(d > 0) || !(n > 0)) continue;
+    sum += d * d * n; cnt += n; dmax = Math.max(dmax, d);
+    lines.push(`<tr><td>φ${fmt(d, 1)} × ${fmt(n, 0)} 本</td><td class="v">${fmt(d * d * n, 0)} mm²</td></tr>`);
+  }
+  const A = mode === "wh" ? W * H : num("v_a");
+  if (!(A > 0)) { $("v_out").innerHTML = `<div class="note">${mode === "wh" ? "内寸幅と内寸高さ" : "内寸の断面積"}を入れてください。</div>`; return; }
+  const r = sum / A * 100;
+  const useH = H > 0, hr = useH ? dmax / H * 100 : NaN;
+  const cR = r <= lim ? "ok" : r <= lim + 10 ? "warn" : "ng";
+  const cH = !useH ? "ok" : hr <= 80 ? "ok" : hr <= 100 ? "warn" : "ng";
+  const ok = cR === "ok" && cH === "ok", ng = cR === "ng" || cH === "ng";
+  const verdict = cnt === 0 ? `<div class="note">配線の外径と本数を入れてください。</div>`
+    : `<div class="big ${ok ? "ok" : ng ? "ng" : "warn"}">${ok ? "OK" : ng ? "NG" : "要確認"}　専有率 ${fmt(r, 1)} %</div>`;
+  const pct = Math.min(r, 100);
+  $("v_out").innerHTML = `${verdict}
+    <div class="bar"><div style="left:0;width:${pct}%;background:var(--${cR})"></div>
+      <div style="left:${Math.min(lim, 100)}%;width:2px;background:#333"></div></div>
+    <div class="note" style="text-align:right">縦線＝許容 ${fmt(lim, 0)} %</div>
+    <table>
+      ${lines.join("")}
+      <tr><td>配線の合計面積 Σd²</td><td class="v">${fmt(sum, 0)} mm²</td></tr>
+      <tr><td>内寸の面積${mode === "wh" ? " W×H" : ""}</td><td class="v">${fmt(A, 0)} mm²</td></tr>
+      <tr><td>専有率</td><td class="v ${cR}">${fmt(r, 1)} %</td></tr>
+      <tr><td>配線の本数</td><td class="v">${fmt(cnt, 0)} 本</td></tr>
+      ${useH ? `<tr><td>最大外径 ÷ 内寸高さ</td><td class="v ${cnt ? cH : ""}">${cnt ? fmt(hr, 0) + " %（φ" + fmt(dmax, 1) + "）" : "—"}</td></tr>` : `<tr><td>最大外径</td><td class="v">${cnt ? "φ" + fmt(dmax, 1) : "—"}</td></tr>`}
+      <tr><td>許容内に収まる残りの面積</td><td class="v">${fmt(Math.max(A * lim / 100 - sum, 0), 0)} mm²</td></tr>
+      <tr><td>専有率から見た必要な内寸面積</td><td class="v">${fmt(sum / (lim / 100), 0)} mm² 以上</td></tr>
+      <tr><td>最大外径から見た内寸高さ</td><td class="v">${cnt ? fmt(dmax / 0.8, 1) + " mm 以上" : "—"}</td></tr>
+    </table>
+    <div class="note">専有率：許容以内＝緑、許容＋10% まで＝橙、それ以上＝赤。${useH ? "高さ：80% 以内＝緑、100% まで＝橙、超え＝赤（入らない）" : "断面積入力なので高さの判定はなし。"}</div>`;
 };
 
 render();
